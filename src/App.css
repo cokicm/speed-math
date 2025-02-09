@@ -1,0 +1,307 @@
+:root {
+  --primary-color: #4caf50; /* Green */
+  --secondary-color: #ff9800; /* Orange */
+  --accent-color: #f44336; /* Red */
+  --background-color: #f5f5f5; /* Light Grey */
+  --text-color: #333333; /* Dark Grey */
+  --white: #ffffff;
+  --shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+  --border-radius: 8px;
+  --transition: all 0.3s ease;
+}
+
+body {
+  background-color: var(--background-color);
+  color: var(--text-color);
+  font-family: 'Arial', sans-serif;
+  margin: 0;
+  padding: 0;
+  line-height: 1.6;
+}
+
+.App {
+  text-align: center;
+  padding: 20px;
+}
+
+.math-tasks {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 20px;
+  background-color: var(--white);
+  border-radius: var(--border-radius);
+  box-shadow: var(--shadow);
+}
+
+h1 {
+  color: var(--primary-color);
+  font-size: 2rem;
+  margin-bottom: 20px;
+}
+
+.math-problem {
+  font-size: 2rem;
+  font-weight: bold;
+  margin: 20px 0;
+  color: var(--text-color);
+}
+
+.answer-input {
+  width: 80%;
+  max-width: 300px;
+  padding: 10px;
+  font-size: 1.2rem;
+  border: 2px solid var(--primary-color);
+  border-radius: var(--border-radius);
+  margin: 10px 0;
+  transition: var(--transition);
+}
+
+.answer-input:focus {
+  border-color: var(--secondary-color);
+  outline: none;
+  box-shadow: 0 0 5px var(--secondary-color);
+}
+
+button {
+  padding: 10px 20px;
+  font-size: 1rem;
+  border: none;
+  border-radius: var(--border-radius);
+  background-color: var(--primary-color);
+  color: var(--white);
+  cursor: pointer;
+  transition: var(--transition);
+  margin: 10px 5px;
+}
+
+button:hover {
+  background-color: var(--secondary-color);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+}
+
+button:active {
+  transform: translateY(0);
+}
+
+.progress-bar {
+  width: 100%;
+  max-width: 300px;
+  height: 20px;
+  background-color: #e0e0e0;
+  border-radius: var(--border-radius);
+  margin: 20px auto;
+  overflow: hidden;
+}
+
+.progress {
+  height: 100%;
+  background-color: var(--primary-color);
+  border-radius: var(--border-radius);
+  transition: width 0.5s ease;
+}
+
+.task-type-selector {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between; /* Evenly distribute the buttons */
+  gap: 10px; /* Space between buttons */
+  margin-bottom: 20px;
+}
+
+.task-type-button {
+  padding: 10px 20px;
+  border: 2px solid var(--secondary-color);
+  background-color: var(--white);
+  color: var(--text-color);
+  border-radius: var(--border-radius);
+  cursor: pointer;
+  transition: var(--transition);
+  font-size: 1rem;
+  flex: 1 1 45%; /* Make each button take up approximately 45% of the available width */
+  text-align: center;
+  min-width: 100px;
+}
+
+/* Ensure the selected state is still styled */
+.task-type-button.selected {
+  background-color: var(--primary-color);
+  color: var(--white);
+  border-color: var(--primary-color);
+}
+
+/* Button hover effect */
+.task-type-button:hover {
+  background-color: var(--secondary-color);
+  color: var(--white);
+}
+
+/* Adjust for medium screens (tablets & larger phones) */
+@media (max-width: 768px) {
+  .task-type-button {
+    font-size: 0.9rem;
+    padding: 8px 16px;
+    flex: 1 1 48%; /* Ensures two buttons per row */
+  }
+}
+
+/* Adjust for smaller phones (~430-480px) */
+@media (max-width: 480px) {
+  .task-type-button {
+    font-size: 0.85rem;
+    padding: 7px 14px;
+    flex: 1 1 40%; /* Ensures two buttons per row */
+  }
+}
+
+/* Extra tweak for very small phones (~320px width) */
+@media (max-width: 360px) {
+  .task-type-button {
+    flex: 1 1 100%; /* Forces one button per row */
+  }
+}
+
+.feedback {
+  margin: 20px 0;
+  font-size: 1.2rem;
+  color: var(--accent-color);
+}
+
+.incorrect-answers {
+  margin-top: 20px;
+  text-align: left;
+}
+
+.incorrect-answers h3 {
+  color: var(--accent-color);
+  font-size: 1.5rem;
+  margin-bottom: 10px;
+}
+
+.incorrect-answers p {
+  margin: 5px 0;
+  font-size: 1rem;
+  color: var(--text-color);
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  h1 {
+    font-size: 1.5rem;
+  }
+
+  .math-problem {
+    font-size: 1.5rem;
+  }
+
+  .answer-input {
+    font-size: 1rem;
+    padding: 8px;
+  }
+
+  button {
+    font-size: 0.9rem;
+    padding: 8px 16px;
+  }
+
+  .task-type-button {
+    padding: 8px 16px;
+    font-size: 0.9rem;
+  }
+
+  .feedback {
+    font-size: 1rem;
+  }
+
+  .incorrect-answers h3 {
+    font-size: 1.2rem;
+  }
+
+  .incorrect-answers p {
+    font-size: 0.9rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .math-tasks {
+    padding: 10px;
+  }
+
+  h1 {
+    font-size: 1.2rem;
+  }
+
+  .math-problem {
+    font-size: 1.2rem;
+  }
+
+  .answer-input {
+    font-size: 0.9rem;
+    padding: 6px;
+  }
+
+  button {
+    font-size: 0.8rem;
+    padding: 6px 12px;
+  }
+
+  .task-type-button {
+    padding: 6px 12px;
+    font-size: 0.8rem;
+  }
+
+  .feedback {
+    font-size: 0.9rem;
+  }
+
+  .incorrect-answers h3 {
+    font-size: 1rem;
+  }
+
+  .incorrect-answers p {
+    font-size: 0.8rem;
+  }
+}
+
+.range-label {
+  font-size: 16px;
+  margin-top: 10px;
+}
+
+.range-container {
+  width: 100%;
+  padding: 10px 0;
+  position: relative;
+}
+
+.range-track {
+  height: 6px;
+  width: 100%;
+  background: #ddd;
+  border-radius: 3px;
+  position: relative;
+}
+
+.range-track-highlight {
+  height: 6px;
+  background: #4caf50;
+  border-radius: 20px;
+  position: absolute;
+  transition: left 0.1s ease-out, width 0.1s ease-out;
+}
+
+.range-thumb {
+  height: 20px;
+  width: 20px;
+  background:#4caf50;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 12px;
+  font-weight: bold;
+  user-select: none;
+  cursor: grab;
+}
