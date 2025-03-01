@@ -105,7 +105,7 @@ function MathTasks() {
                     break;
                 case '/':
                     operand2 = Math.floor(Math.random() * (maxNumber - 1)) + 2;
-                    operand1 = operand2 * Math.floor(Math.random() * (maxNumber - 1)) + 2;
+                    operand1 = operand2 * Math.floor(Math.random() * (maxNumber - 1) + 2);
                     break;
                 default:
                     break;
