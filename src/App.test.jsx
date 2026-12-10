@@ -29,6 +29,15 @@ test('requires selecting a user before starting', () => {
     expect(screen.getByText(/izaberite korisnika/i)).toBeInTheDocument();
 });
 
+test('hides the setup panel during the test and shows the equation row', () => {
+  const { container } = render(<App />);
+  expect(container.querySelector('.task-type-selector')).not.toBeNull();
+  startTest();
+  expect(container.querySelector('.task-type-selector')).toBeNull();
+  expect(container.querySelector('h1')).toBeNull();
+  expect(container.querySelector('.equation')).not.toBeNull();
+});
+
 test('starts the classic test without the animation canvas', () => {
     const { container } = render(<App />);
     startTest();

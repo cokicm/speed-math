@@ -199,6 +199,7 @@ function MathTasks() {
         usedProblemsRef.current = new Set(); // Fresh problem pool for the new test
         setCurrentProblem(generateProblem());
         setStartTime(new Date()); // Record the start time
+        try { window.scrollTo(0, 0); } catch (error) { /* non-fatal */ }
     };
 
     const toggleSound = () => {
@@ -218,6 +219,17 @@ function MathTasks() {
     const restartTest = () => {
         setIncorrectAnswers([]);
         startExercise(advancedMode); // repeat the same version
+    };
+
+    // Return to the start screen (change player / operations) without
+    // reloading the page.
+    const backToStart = () => {
+        setIsStarted(false);
+        setTaskCount(0);
+        setFeedback('');
+        setFeedbackPositive(false);
+        setAnswerAnimation(null);
+        setDamage(0);
     };
 
     // Function to handle input change
@@ -421,43 +433,51 @@ function MathTasks() {
         }
     }, [taskCount]); // Runs when taskCount changes
 
+    // During a test (and the space-version finale) the setup UI is hidden so
+    // the essential controls fit above the on-screen keyboard.
+    const inTest = isStarted && (taskCount < 10 || showFinale);
+
     return (
         <div className="math-tasks">
-            <h1>Brza matematika</h1>
+            {!inTest && (
+                <>
+                    <h1>Brza matematika</h1>
 
-            {!isStarted && (
-                <div className="user-selector">
-                    <p>Ko rešava test?</p>
-                    <div className="user-buttons">
-                        {USERS.map(user => (
-                            <button
-                                key={user}
-                                className={`user-button ${selectedUser === user ? 'selected' : ''}`}
-                                onClick={() => setSelectedUser(user)}
-                            >
-                                {user}
-                            </button>
-                        ))}
-                    </div>
-                </div>
+                    {!isStarted && (
+                        <div className="user-selector">
+                            <p>Ko rešava test?</p>
+                            <div className="user-buttons">
+                                {USERS.map(user => (
+                                    <button
+                                        key={user}
+                                        className={`user-button ${selectedUser === user ? 'selected' : ''}`}
+                                        onClick={() => setSelectedUser(user)}
+                                    >
+                                        {user}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+
+                    <TaskTypeSelector
+                        selectedOperations={selectedOperations}
+                        onOperationChange={handleOperationChange}
+                        rangeValues={rangeValues}
+                        onRangeChange={setRangeValues}
+                    />
+                </>
             )}
-
-            <TaskTypeSelector
-                selectedOperations={selectedOperations}
-                onOperationChange={handleOperationChange}
-                rangeValues={rangeValues}
-                onRangeChange={setRangeValues}
-            />
 
             {isStarted ? (
                 <>
                     {taskCount < 10 ? (
                         <form onSubmit={handleSubmit}>
-                            <div className="math-problem">
-                                <h2>{currentProblem}</h2>
-                            </div>
-                            <div className="test-header">
-                                <p className="task-counter">Zadatak {taskCount + 1} od 10</p>
+                            {/* Compact top bar: keeps everything essential
+                                above the on-screen keyboard */}
+                            <div className="test-top">
+                                <span className="test-title">Brza matematika</span>
+                                <span className="task-counter">Zadatak {taskCount + 1} od 10</span>
                                 {advancedMode && (
                                     <button
                                         type="button"
@@ -474,16 +494,22 @@ function MathTasks() {
                                 <AnswerAnimation event={answerAnimation} damage={damage} />
                             )}
 
-                            <input
-                                type="number"
-                                className="answer-input"
-                                value={userAnswer}
-                                onChange={handleInputChange}
-                                ref={inputRef}
-                                enterKeyHint="go"
-                                autoComplete="off"
-                                aria-label="Odgovor"
-                            />
+                            {/* Worksheet-style equation row: the problem and the
+                                answer field share one line, so the keyboard can
+                                never separate the task from the input */}
+                            <div className="equation">
+                                <span className="equation-text">{currentProblem}</span>
+                                <input
+                                    type="number"
+                                    className="answer-input"
+                                    value={userAnswer}
+                                    onChange={handleInputChange}
+                                    ref={inputRef}
+                                    enterKeyHint="go"
+                                    autoComplete="off"
+                                    aria-label="Odgovor"
+                                />
+                            </div>
 
                             <button type="submit" disabled={userAnswer.trim() === ''}>
                                 Potvrdi
@@ -508,7 +534,10 @@ function MathTasks() {
                         </div>
                     ) : (
                         <>
-                            <button onClick={restartTest}>Ponovi</button>
+                            <div className="results-buttons">
+                                <button onClick={restartTest}>Ponovi</button>
+                                <button onClick={backToStart}>Nazad na početak</button>
+                            </div>
 
                             <div>
                                 <h3>Test je završen.</h3>

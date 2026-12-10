@@ -48,6 +48,10 @@ npm run test:watch # testovi u watch režimu
 
 ## Napomene
 
+- Zadatak i polje za odgovor dele jedan red (radni stil: `7 + 5 = ___`), pa
+  tastatura na telefonu nikad ne može da sakrije zadatak. Panel za podešavanje
+  (operacije, interval, igrač) se sakriva tokom testa da bi sve važno stalo iznad
+  tastature (`interactive-widget=resizes-content`).
 - Zadaci se ne ponavljaju unutar jednog testa; ako je mogućih kombinacija
   manje od potrebnog broja, dozvoljeno je ponavljanje (umesto zamrzavanja).
 - Istorija se čuva do 50 testova po igraču.
