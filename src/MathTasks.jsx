@@ -173,8 +173,11 @@ function MathTasks() {
         setStartTime(new Date()); // Record the start time
     };
 
-    // Function to submit the answer
-    const submitAnswer = () => {
+    // A real <form> lets the mobile keyboard's action key ("Go" via
+    // enterKeyHint) submit the answer natively, and gives the submit button
+    // a disabled state until an answer is typed.
+    const handleSubmit = (event) => {
+        event.preventDefault(); // a native submit would reload the page
         evaluateAnswer();
     };
 
@@ -301,6 +304,11 @@ function MathTasks() {
         if (!isCorrect) {
             setFeedback(`Netačno. Tačan odgovor je ${correctAnswer}.`);
             setIncorrectAnswers(updatedIncorrectAnswers);
+            // Brief haptic buzz on devices that support it (Android Chrome);
+            // iOS Safari silently ignores vibrate().
+            if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+                try { navigator.vibrate(60); } catch (error) { /* non-fatal */ }
+            }
         }
 
         if (taskCount < 9) {
@@ -315,15 +323,6 @@ function MathTasks() {
         }
 
         setTaskCount(taskCount + 1);
-    };
-
-    // Use keydown, not the deprecated keypress: Android Chrome's virtual
-    // keyboards often don't fire keypress for Enter, so the answer could not
-    // be submitted from the keyboard on mobile.
-    const handleKeyDown = (event) => {
-        if (event.key === 'Enter') {
-            submitAnswer();
-        }
     };
 
     const handleOperationChange = (op) => {
@@ -383,39 +382,46 @@ function MathTasks() {
 
             {isStarted ? (
                 <>
-                    {taskCount < 10 && (
-                        <div>
+                    {taskCount < 10 ? (
+                        <form onSubmit={handleSubmit}>
                             <div className="math-problem">
                                 <h2>{currentProblem}</h2>
                             </div>
+                            <p className="task-counter">Zadatak {taskCount + 1} od 10</p>
 
                             <input
                                 type="number"
                                 className="answer-input"
                                 value={userAnswer}
                                 onChange={handleInputChange}
-                                onKeyDown={handleKeyDown}
                                 ref={inputRef}
+                                enterKeyHint="go"
+                                autoComplete="off"
+                                aria-label="Odgovor"
                             />
-                        </div>
-                    )}
 
-                    <button onClick={taskCount === 10 ? restartTest : submitAnswer}>
-                        {taskCount === 10 ? 'Ponovi' : 'Potvrdi'}
-                    </button>
+                            <button type="submit" disabled={userAnswer.trim() === ''}>
+                                Potvrdi
+                            </button>
 
-                    {taskCount === 10 && (
-                        <div>
-                            <h3>Test je završen.</h3>
-                        </div>
-                    )}
+                            {/* Feedback sits right under the input so it stays
+                                visible above the on-screen keyboard */}
+                            <div className="feedback" role="status" aria-live="polite">
+                                <p>{feedback}</p>
+                            </div>
+                        </form>
+                    ) : (
+                        <>
+                            <button onClick={restartTest}>Ponovi</button>
 
-                    {taskCount === 10 && (
-                        <IncorrectAnswers incorrectAnswers={incorrectAnswers} duration={elapsedTime} />
-                    )}
+                            <div>
+                                <h3>Test je završen.</h3>
+                            </div>
 
-                    {taskCount === 10 && (
-                        <UserMetricDisplay user={selectedUser} records={userExamRecords[selectedUser]} />
+                            <IncorrectAnswers incorrectAnswers={incorrectAnswers} duration={elapsedTime} />
+
+                            <UserMetricDisplay user={selectedUser} records={userExamRecords[selectedUser]} />
+                        </>
                     )}
 
                     <div className="progress-bar">
@@ -425,11 +431,13 @@ function MathTasks() {
                     {showConfetti && <ReactConfetti recycle={false} />}
                 </>
             ) : (
-                <button onClick={startExercise}>Započni</button>
+                <>
+                    <button onClick={startExercise}>Započni</button>
+                    <div className="feedback" role="status" aria-live="polite">
+                        <p>{feedback}</p>
+                    </div>
+                </>
             )}
-            <div className="feedback">
-                <p>{feedback}</p>
-            </div>
         </div>
     );
 }

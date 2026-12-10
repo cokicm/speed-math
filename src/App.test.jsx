@@ -28,4 +28,30 @@ test('starts the test after selecting user and operation', () => {
     fireEvent.click(screen.getByRole('button', { name: /sabiranje/i }));
     fireEvent.click(screen.getByRole('button', { name: /započni/i }));
     expect(screen.getByRole('button', { name: /potvrdi/i })).toBeInTheDocument();
+    expect(screen.getByText(/zadatak 1 od 10/i)).toBeInTheDocument();
+});
+
+test('submit button is disabled until an answer is typed', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Milan' }));
+    fireEvent.click(screen.getByRole('button', { name: /sabiranje/i }));
+    fireEvent.click(screen.getByRole('button', { name: /započni/i }));
+
+    const submit = screen.getByRole('button', { name: /potvrdi/i });
+    expect(submit).toBeDisabled();
+
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '5' } });
+    expect(submit).toBeEnabled();
+});
+
+test('submitting an answer advances to the next task', () => {
+    const { container } = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Milan' }));
+    fireEvent.click(screen.getByRole('button', { name: /sabiranje/i }));
+    fireEvent.click(screen.getByRole('button', { name: /započni/i }));
+
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '5' } });
+    fireEvent.submit(container.querySelector('form'));
+
+    expect(screen.getByText(/zadatak 2 od 10/i)).toBeInTheDocument();
 });

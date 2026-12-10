@@ -17,11 +17,17 @@ body {
   margin: 0;
   padding: 0;
   line-height: 1.6;
+  /* An accidental pull-to-refresh mid-test would reload the page and
+     destroy the running timed test — keep overscroll local. */
+  overscroll-behavior-y: contain;
 }
 
 .App {
   text-align: center;
   padding: 20px;
+  /* Respect notches/rounded corners when installed as a PWA (viewport-fit=cover) */
+  padding-left: calc(20px + env(safe-area-inset-left));
+  padding-right: calc(20px + env(safe-area-inset-right));
 }
 
 .math-tasks {
@@ -50,11 +56,27 @@ h1 {
   width: 80%;
   max-width: 300px;
   padding: 10px;
+  /* Never below 16px on any breakpoint: mobile Safari zooms the page on
+     focus when an input is smaller, and small answer fields are hard to read. */
   font-size: 1.2rem;
+  min-height: 48px;
   border: 2px solid var(--primary-color);
   border-radius: var(--border-radius);
   margin: 10px 0;
   transition: var(--transition);
+  -moz-appearance: textfield;
+}
+
+.answer-input::-webkit-outer-spin-button,
+.answer-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.task-counter {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+  color: #777;
 }
 
 .answer-input:focus {
@@ -66,6 +88,8 @@ h1 {
 button {
   padding: 10px 20px;
   font-size: 1rem;
+  /* Comfortable touch target on phones (48px is the platform minimum) */
+  min-height: 48px;
   border: none;
   border-radius: var(--border-radius);
   background-color: var(--primary-color);
@@ -73,15 +97,24 @@ button {
   cursor: pointer;
   transition: var(--transition);
   margin: 10px 5px;
+  /* Fast repeated taps shouldn't zoom the page or show a selection */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
 }
 
-button:hover {
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button:not(:disabled):hover {
   background-color: var(--secondary-color);
   transform: translateY(-2px);
   box-shadow: var(--shadow);
 }
 
-button:active {
+button:not(:disabled):active {
   transform: translateY(0);
 }
 
@@ -252,7 +285,7 @@ button:active {
 
   .answer-input {
     font-size: 1rem;
-    padding: 8px;
+    padding: 12px;
   }
 
   button {
@@ -292,13 +325,13 @@ button:active {
   }
 
   .answer-input {
-    font-size: 0.9rem;
-    padding: 6px;
+    font-size: 1rem; /* keep >= 16px: smaller inputs trigger zoom-on-focus */
+    padding: 12px;
   }
 
   button {
-    font-size: 0.8rem;
-    padding: 6px 12px;
+    font-size: 0.9rem;
+    padding: 8px 16px;
   }
 
   .task-type-button {
@@ -331,7 +364,7 @@ button:active {
 }
 
 .range-track {
-  height: 6px;
+  height: 8px;
   width: 100%;
   background: #ddd;
   border-radius: 3px;
@@ -339,7 +372,7 @@ button:active {
 }
 
 .range-track-highlight {
-  height: 6px;
+  height: 8px;
   background: #4caf50;
   border-radius: 20px;
   position: absolute;
@@ -347,15 +380,15 @@ button:active {
 }
 
 .range-thumb {
-  height: 20px;
-  width: 20px;
+  height: 28px;
+  width: 28px;
   background:#4caf50;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
   color: white;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: bold;
   user-select: none;
   cursor: grab;
