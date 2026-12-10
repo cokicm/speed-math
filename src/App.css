@@ -214,37 +214,14 @@ button:not(:disabled):active {
   margin: 12px 0;
 }
 
-.user-selector {
-    margin-bottom: 20px;
+.bug-report {
+    margin-top: 24px;
+    font-size: 0.8rem;
+    color: #9e9e9e;
 }
 
-.user-selector p {
-    margin: 0 0 10px;
-    font-weight: bold;
-}
-
-.user-buttons {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    justify-content: center;
-}
-
-.user-button {
-    padding: 10px 20px;
-    border: 2px solid var(--secondary-color);
-    background-color: var(--white);
-    color: var(--text-color);
-    border-radius: var(--border-radius);
-    cursor: pointer;
-    transition: var(--transition);
-    font-size: 1rem;
-}
-
-.user-button.selected {
-    background-color: var(--secondary-color);
-    color: var(--white);
-    border-color: var(--secondary-color);
+.bug-report a {
+    color: var(--secondary-color);
 }
 
 .user-metrics {

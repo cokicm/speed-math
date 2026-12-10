@@ -1,9 +1,9 @@
 import React from 'react';
 
-// Shows a user's persisted exam history (best/average time, mistakes, recent runs).
-// Renders nothing when the selected user has no records yet.
-function UserMetricDisplay({ user, records }) {
-    if (!user || !records || records.length === 0) {
+// Shows the persisted exam history (best/average time, mistakes, recent runs).
+// Renders nothing when there are no records yet.
+function UserMetricDisplay({ records }) {
+    if (!records || records.length === 0) {
         return null;
     }
 
@@ -14,7 +14,7 @@ function UserMetricDisplay({ user, records }) {
 
     return (
         <div className="user-metrics">
-            <h3>Statistika: {user}</h3>
+            <h3>Statistika</h3>
             <p>
                 Testova: {records.length} | Najbolje vreme: {bestTime}s |
                 Prosečno vreme: {averageTime}s | Ukupno grešaka: {totalMistakes}

@@ -5,8 +5,6 @@ import UserMetricDisplay from './UserMetricDisplay';
 import AnswerAnimation from './AnswerAnimation';
 import { initSound, isMuted, setMuted } from './sound';
 
-const USERS = ["Milan", "Anđelija", "Tata"]; // Replace with dynamic data if needed
-
 // Slider bounds. Kept in one place so the Range props and the highlight
 // geometry below can never drift apart.
 const RANGE_MIN = 1;
@@ -14,16 +12,27 @@ const RANGE_MAX = 10;
 const RANGE_SPAN = RANGE_MAX - RANGE_MIN;
 
 const RECORDS_STORAGE_KEY = 'brza-matematika-records';
-const MAX_STORED_RECORDS_PER_USER = 50;
+const MAX_STORED_RECORDS = 50;
 
-// Load exam records from localStorage; fall back to an empty object when
+// Load exam records from localStorage; fall back to an empty list when
 // storage is unavailable (private mode, quota errors, corrupted JSON, ...).
+// Older versions grouped records by player name — merge those into one list.
 const loadExamRecords = () => {
     try {
         const stored = window.localStorage.getItem(RECORDS_STORAGE_KEY);
-        return stored ? JSON.parse(stored) : {};
+        if (!stored) return [];
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) return parsed;
+        if (parsed && typeof parsed === 'object') {
+            return Object.values(parsed)
+                .flat()
+                .filter(Boolean)
+                .sort((a, b) => new Date(a.completedAt) - new Date(b.completedAt))
+                .slice(-MAX_STORED_RECORDS);
+        }
+        return [];
     } catch (error) {
-        return {};
+        return [];
     }
 };
 
@@ -145,18 +154,16 @@ function MathTasks() {
 
     const [rangeValues, setRangeValues] = useState([1, 10]);
 
-    const [selectedUser, setSelectedUser] = useState('');
-
-    const [userExamRecords, setExamRecords] = useState(loadExamRecords);
+    const [examRecords, setExamRecords] = useState(loadExamRecords);
 
     // Persist exam records so they survive a page reload
     useEffect(() => {
         try {
-            window.localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(userExamRecords));
+            window.localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(examRecords));
         } catch (error) {
             // Storage full or unavailable — records stay in memory for this session
         }
-    }, [userExamRecords]);
+    }, [examRecords]);
 
     const completeExam = (timeTaken, finalIncorrectAnswers) => {
         const newRecord = {
@@ -165,20 +172,12 @@ function MathTasks() {
             incorrectAnswers: finalIncorrectAnswers,
         };
 
-        setExamRecords(prevRecords => ({
-            ...prevRecords,
-            [selectedUser]: [...(prevRecords[selectedUser] || []), newRecord]
-                .slice(-MAX_STORED_RECORDS_PER_USER),
-        }));
+        setExamRecords(prevRecords => [...prevRecords, newRecord].slice(-MAX_STORED_RECORDS));
     };
 
     // Function to start the exercise. `advanced` starts the space version
     // (spaceship vs fortress, with sound); otherwise the classic original.
     const startExercise = (advanced = false) => {
-        if (!selectedUser) {
-            setFeedback('Izaberite korisnika.');
-            return;
-        }
         if (Object.values(selectedOperations).every(op => !op)) {
             setFeedback('Izaberite jednu ili više operacija.');
             return;
@@ -443,23 +442,6 @@ function MathTasks() {
                 <>
                     <h1>Brza matematika</h1>
 
-                    {!isStarted && (
-                        <div className="user-selector">
-                            <p>Ko rešava test?</p>
-                            <div className="user-buttons">
-                                {USERS.map(user => (
-                                    <button
-                                        key={user}
-                                        className={`user-button ${selectedUser === user ? 'selected' : ''}`}
-                                        onClick={() => setSelectedUser(user)}
-                                    >
-                                        {user}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
                     <TaskTypeSelector
                         selectedOperations={selectedOperations}
                         onOperationChange={handleOperationChange}
@@ -545,7 +527,7 @@ function MathTasks() {
 
                             <IncorrectAnswers incorrectAnswers={incorrectAnswers} duration={elapsedTime} />
 
-                            <UserMetricDisplay user={selectedUser} records={userExamRecords[selectedUser]} />
+                            <UserMetricDisplay records={examRecords} />
                         </>
                     )}
 
@@ -578,6 +560,11 @@ function MathTasks() {
                     </div>
                 </>
             )}
+
+            <footer className="bug-report">
+                Prijavite grešku:{' '}
+                <a href="mailto:mita.cokic@gmail.com">mita.cokic@gmail.com</a>
+            </footer>
         </div>
     );
 }

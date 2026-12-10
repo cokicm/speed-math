@@ -6,7 +6,6 @@ beforeEach(() => {
 });
 
 const startTest = (versionRegex = /klasična/i) => {
-    fireEvent.click(screen.getByRole('button', { name: 'Milan' }));
     fireEvent.click(screen.getByRole('button', { name: /sabiranje/i }));
     fireEvent.click(screen.getByRole('button', { name: versionRegex }));
 };
@@ -23,10 +22,12 @@ test('offers both the classic and the space version', () => {
     expect(screen.getByRole('button', { name: /svemirska/i })).toBeInTheDocument();
 });
 
-test('requires selecting a user before starting', () => {
-    render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /klasična/i }));
-    expect(screen.getByText(/izaberite korisnika/i)).toBeInTheDocument();
+test('shows the bug-report contact in the footer', () => {
+    const { container } = render(<App />);
+    expect(screen.getByText(/prijavite grešku/i)).toBeInTheDocument();
+    expect(
+        container.querySelector('a[href="mailto:mita.cokic@gmail.com"]')
+    ).toBeInTheDocument();
 });
 
 test('hides the setup panel during the test and shows the equation row', () => {

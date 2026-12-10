@@ -1,9 +1,9 @@
 # Brza Matematika
 
-Mali React test brzine računanja: izaberi igrača, operacije (+, −, ×, ÷) i
-interval brojeva, pa reši 10 zadataka što brže. Rezultati (vreme i greške)
-čuvaju se po igraču u `localStorage` i prikazuju se kao statistika posle
-svakog testa.
+Mali React test brzine računanja: izaberi operacije (+, −, ×, ÷) i interval
+brojeva, pa reši 10 zadataka što brže. Rezultati (vreme i greške) čuvaju se u
+`localStorage` i prikazuju se kao statistika posle svakog testa.
+Prijavite grešku: mita.cokic@gmail.com
 
 ## Dve verzije
 
@@ -40,7 +40,7 @@ npm run test:watch # testovi u watch režimu
   fizika bombe, oštećenje i rušenje tvrđave)
 - `src/sound.js` — proceduralni zvuk (WebAudio): whoosh, zvižduk bombe, eksplozija,
   promašaj, rušenje
-- `src/UserMetricDisplay.jsx` — statistika igrača
+- `src/UserMetricDisplay.jsx` — statistika i istorija testova
 - `src/TaskTypeSelector` — biranje operacija i intervala brojeva
 - `src/App.jsx` — koren aplikacije
 - `index.html` — HTML ulazna tačka (Vite konvencija)
@@ -50,8 +50,8 @@ npm run test:watch # testovi u watch režimu
 
 - Zadatak i polje za odgovor dele jedan red (radni stil: `7 + 5 = ___`), pa
   tastatura na telefonu nikad ne može da sakrije zadatak. Panel za podešavanje
-  (operacije, interval, igrač) se sakriva tokom testa da bi sve važno stalo iznad
+  (operacije, interval) se sakriva tokom testa da bi sve važno stalo iznad
   tastature (`interactive-widget=resizes-content`).
 - Zadaci se ne ponavljaju unutar jednog testa; ako je mogućih kombinacija
   manje od potrebnog broja, dozvoljeno je ponavljanje (umesto zamrzavanja).
-- Istorija se čuva do 50 testova po igraču.
+- Istorija se čuva do 50 testova.
