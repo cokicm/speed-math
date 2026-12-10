@@ -369,6 +369,10 @@ button:not(:disabled):active {
   background: #ddd;
   border-radius: 3px;
   position: relative;
+  /* react-range only sets touch-action: none on the THUMBS, not the track.
+     Without it the browser competes for the gesture (vertical pan wins),
+     so drags started on the track stutter or die mid-gesture on touch. */
+  touch-action: none;
 }
 
 .range-track-highlight {
@@ -376,7 +380,10 @@ button:not(:disabled):active {
   background: #4caf50;
   border-radius: 20px;
   position: absolute;
-  transition: left 0.1s ease-out, width 0.1s ease-out;
+  pointer-events: none;
+  /* NO transitions here: react-range moves thumbs via imperative transforms
+     in componentDidUpdate (instant, no easing), so any transition on the
+     highlight makes it rubber-band behind the thumb on every drag frame. */
 }
 
 .range-thumb {

@@ -5,6 +5,12 @@ import UserMetricDisplay from './UserMetricDisplay';
 
 const USERS = ["Milan", "Anđelija", "Tata"]; // Replace with dynamic data if needed
 
+// Slider bounds. Kept in one place so the Range props and the highlight
+// geometry below can never drift apart.
+const RANGE_MIN = 1;
+const RANGE_MAX = 10;
+const RANGE_SPAN = RANGE_MAX - RANGE_MIN;
+
 const RECORDS_STORAGE_KEY = 'brza-matematika-records';
 const MAX_STORED_RECORDS_PER_USER = 50;
 
@@ -50,8 +56,8 @@ function TaskTypeSelector({ selectedOperations, onOperationChange, rangeValues, 
             <div className="range-container">
                 <Range
                     step={1}
-                    min={1}
-                    max={10}
+                    min={RANGE_MIN}
+                    max={RANGE_MAX}
                     values={rangeValues}
                     onChange={onRangeChange}
                     renderTrack={({ props, children }) => (
@@ -59,8 +65,8 @@ function TaskTypeSelector({ selectedOperations, onOperationChange, rangeValues, 
                             <div
                                 className="range-track-highlight"
                                 style={{
-                                    left: `${((rangeValues[0] - 1) / 9) * 100}%`,
-                                    width: `${((rangeValues[1] - rangeValues[0]) / 9) * 100}%`,
+                                    left: `${((rangeValues[0] - RANGE_MIN) / RANGE_SPAN) * 100}%`,
+                                    width: `${((rangeValues[1] - rangeValues[0]) / RANGE_SPAN) * 100}%`,
                                 }}
                             />
                             {children}
