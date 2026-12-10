@@ -102,6 +102,61 @@ button:active {
   transition: width 0.5s ease;
 }
 
+.user-selector {
+    margin-bottom: 20px;
+}
+
+.user-selector p {
+    margin: 0 0 10px;
+    font-weight: bold;
+}
+
+.user-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: center;
+}
+
+.user-button {
+    padding: 10px 20px;
+    border: 2px solid var(--secondary-color);
+    background-color: var(--white);
+    color: var(--text-color);
+    border-radius: var(--border-radius);
+    cursor: pointer;
+    transition: var(--transition);
+    font-size: 1rem;
+}
+
+.user-button.selected {
+    background-color: var(--secondary-color);
+    color: var(--white);
+    border-color: var(--secondary-color);
+}
+
+.user-metrics {
+    margin-top: 20px;
+    text-align: left;
+    background-color: var(--background-color);
+    border-radius: var(--border-radius);
+    padding: 10px 15px;
+}
+
+.user-metrics h3 {
+    color: var(--primary-color);
+    margin: 10px 0;
+}
+
+.user-metrics h4 {
+    margin: 10px 0 5px;
+}
+
+.user-metrics p {
+    margin: 5px 0;
+    font-size: 0.95rem;
+}
+
 .task-type-selector {
   display: flex;
   flex-wrap: wrap;

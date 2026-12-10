@@ -1,6 +1,23 @@
 import React, { useState, useRef, useEffect } from 'react';
 import ReactConfetti from 'react-confetti';
 import { Range } from "react-range";
+import UserMetricDisplay from './UserMetricDisplay';
+
+const USERS = ["Milan", "Anđelija", "Tata"]; // Replace with dynamic data if needed
+
+const RECORDS_STORAGE_KEY = 'brza-matematika-records';
+const MAX_STORED_RECORDS_PER_USER = 50;
+
+// Load exam records from localStorage; fall back to an empty object when
+// storage is unavailable (private mode, quota errors, corrupted JSON, ...).
+const loadExamRecords = () => {
+    try {
+        const stored = window.localStorage.getItem(RECORDS_STORAGE_KEY);
+        return stored ? JSON.parse(stored) : {};
+    } catch (error) {
+        return {};
+    }
+};
 
 const OPERATION_LABELS = {
     '+': 'Sabiranje',
@@ -111,25 +128,39 @@ function MathTasks() {
 
     const [rangeValues, setRangeValues] = useState([1, 10]);
 
-    const users = ["Milan", "Anđelija", "Tata"]; // Replace with dynamic data if needed
     const [selectedUser, setSelectedUser] = useState('');
 
-    const [userExamRecords, setExamRecords] = useState({});
+    const [userExamRecords, setExamRecords] = useState(loadExamRecords);
+
+    // Persist exam records so they survive a page reload
+    useEffect(() => {
+        try {
+            window.localStorage.setItem(RECORDS_STORAGE_KEY, JSON.stringify(userExamRecords));
+        } catch (error) {
+            // Storage full or unavailable — records stay in memory for this session
+        }
+    }, [userExamRecords]);
 
     const completeExam = (timeTaken, finalIncorrectAnswers) => {
         const newRecord = {
+            completedAt: new Date().toISOString(),
             timeTaken,
             incorrectAnswers: finalIncorrectAnswers,
         };
 
         setExamRecords(prevRecords => ({
             ...prevRecords,
-            [selectedUser]: [...(prevRecords[selectedUser] || []), newRecord],
+            [selectedUser]: [...(prevRecords[selectedUser] || []), newRecord]
+                .slice(-MAX_STORED_RECORDS_PER_USER),
         }));
     };
 
     // Function to start the exercise
     const startExercise = () => {
+        if (!selectedUser) {
+            setFeedback('Izaberite korisnika.');
+            return;
+        }
         if (Object.values(selectedOperations).every(op => !op)) {
             setFeedback('Izaberite jednu ili više operacija.');
             return;
@@ -165,7 +196,9 @@ function MathTasks() {
         let operand1 = 0;
         let operand2 = 0;
 
-        let maxNumber = rangeValues[1];
+        const minNumber = rangeValues[0];
+        const maxNumber = rangeValues[1];
+        const rand = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
 
         let problemString;
         let attempts = 0;
@@ -174,21 +207,37 @@ function MathTasks() {
         do {
             switch (randomOperation) {
                 case '+':
-                    operand1 = Math.floor(Math.random() * maxNumber + 1);
-                    operand2 = Math.floor(Math.random() * maxNumber + 1);
+                    operand1 = rand(minNumber, maxNumber);
+                    operand2 = rand(minNumber, maxNumber);
                     break;
-                case '-':
-                    operand1 = Math.floor(Math.random() * maxNumber + 1);
-                    operand2 = Math.floor(Math.random() * (operand1 - 1) + 1);
+                case '-': {
+                    // Both operands inside the selected interval; subtract the
+                    // smaller from the larger so the result stays non-negative.
+                    const a = rand(minNumber, maxNumber);
+                    const b = rand(minNumber, maxNumber);
+                    operand1 = Math.max(a, b);
+                    operand2 = Math.min(a, b);
                     break;
-                case '*':
-                    operand1 = Math.floor(Math.random() * (maxNumber - 1)) + 2;
-                    operand2 = Math.floor(Math.random() * (maxNumber - 1)) + 2;
+                }
+                case '*': {
+                    // Keep operands >= 2 so tasks stay interesting, but never
+                    // outside the selected interval.
+                    const lower = Math.min(Math.max(2, minNumber), maxNumber);
+                    operand1 = rand(lower, maxNumber);
+                    operand2 = rand(lower, maxNumber);
                     break;
-                case '/':
-                    operand2 = Math.floor(Math.random() * (maxNumber - 1)) + 2;
-                    operand1 = operand2 * Math.floor(Math.random() * (maxNumber - 1) + 2);
+                }
+                case '/': {
+                    // Divisor inside the interval; the dividend is a multiple of
+                    // it that also stays inside the interval (previously the
+                    // dividend could reach max * max, e.g. 100 for a 1-10 range).
+                    const lower = Math.min(Math.max(2, minNumber), maxNumber);
+                    operand2 = rand(lower, maxNumber);
+                    const qMax = Math.floor(maxNumber / operand2);
+                    const qMin = Math.max(1, Math.min(2, qMax));
+                    operand1 = operand2 * rand(qMin, qMax);
                     break;
+                }
                 default:
                     break;
             }
@@ -308,6 +357,23 @@ function MathTasks() {
         <div className="math-tasks">
             <h1>Brza matematika</h1>
 
+            {!isStarted && (
+                <div className="user-selector">
+                    <p>Ko rešava test?</p>
+                    <div className="user-buttons">
+                        {USERS.map(user => (
+                            <button
+                                key={user}
+                                className={`user-button ${selectedUser === user ? 'selected' : ''}`}
+                                onClick={() => setSelectedUser(user)}
+                            >
+                                {user}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            )}
+
             <TaskTypeSelector
                 selectedOperations={selectedOperations}
                 onOperationChange={handleOperationChange}
@@ -346,6 +412,10 @@ function MathTasks() {
 
                     {taskCount === 10 && (
                         <IncorrectAnswers incorrectAnswers={incorrectAnswers} duration={elapsedTime} />
+                    )}
+
+                    {taskCount === 10 && (
+                        <UserMetricDisplay user={selectedUser} records={userExamRecords[selectedUser]} />
                     )}
 
                     <div className="progress-bar">
