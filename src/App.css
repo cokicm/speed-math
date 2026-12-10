@@ -135,6 +135,43 @@ button:not(:disabled):active {
   transition: width 0.5s ease;
 }
 
+.start-buttons {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.test-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.test-header .task-counter {
+  margin: 0;
+}
+
+.sound-toggle {
+  min-height: 38px;
+  min-width: 44px;
+  padding: 2px 12px;
+  font-size: 1.1rem;
+  margin: 0;
+}
+
+.start-buttons + .sound-toggle {
+  margin-bottom: 10px;
+}
+
+.finale-message {
+  font-size: 1.3rem;
+  font-weight: bold;
+  color: var(--primary-color);
+  margin: 12px 0;
+}
+
 .user-selector {
     margin-bottom: 20px;
 }

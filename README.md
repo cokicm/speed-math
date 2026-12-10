@@ -5,6 +5,17 @@ interval brojeva, pa reši 10 zadataka što brže. Rezultati (vreme i greške)
 čuvaju se po igraču u `localStorage` i prikazuju se kao statistika posle
 svakog testa.
 
+## Dve verzije
+
+- **Klasična verzija** — originalna aplikacija: samo tekst povratne informacije,
+  bez animacije i zvuka.
+- **Svemirska verzija 🚀** — proceduralna animacija odgovora: brod/avion/zmaj
+  proleti i bombarduje tvrđavu. Tačan odgovor = pogodak koji oštećuje tvrđavu
+  (pukotine na 2, kule padaju na 4/6/8, deseti pogodak = rušenje tvrđave i
+  finale). Netačan odgovor = promašaj koji odražava grešku (prevelik odgovor
+  preletava, premali pada pre tvrđave, veća greška = veći promašaj). Zvuk je
+  sintetizovan u WebAudio-u (bez fajlova) i može se isključiti dugmetom 🔊.
+
 ## Pokretanje
 
 ```bash
@@ -23,10 +34,12 @@ npm run test:watch # testovi u watch režimu
 
 ## Struktura
 
-- `src/MathTasks.jsx` — glavna logika: generisanje zadataka, ocenjivanje, timer
-- `src/AnswerAnimation.jsx` — proceduralna animacija odgovora: svemirski brod
-  bombarduje tvrđavu (pogodak = tačan odgovor; promašaj odražava grešku —
-  prevelik odgovor preletava, premali padne pre tvrđave, veća greška = veći promašaj)
+- `src/MathTasks.jsx` — glavna logika: generisanje zadataka, ocenjivanje, timer,
+  izbor verzije (klasična/svemirska) i finale rušenja tvrđave
+- `src/AnswerAnimation.jsx` — proceduralna animacija odgovora (brod/avion/zmaj,
+  fizika bombe, oštećenje i rušenje tvrđave)
+- `src/sound.js` — proceduralni zvuk (WebAudio): whoosh, zvižduk bombe, eksplozija,
+  promašaj, rušenje
 - `src/UserMetricDisplay.jsx` — statistika igrača
 - `src/TaskTypeSelector` — biranje operacija i intervala brojeva
 - `src/App.jsx` — koren aplikacije

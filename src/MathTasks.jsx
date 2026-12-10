@@ -3,6 +3,7 @@ import ReactConfetti from 'react-confetti';
 import { Range } from "react-range";
 import UserMetricDisplay from './UserMetricDisplay';
 import AnswerAnimation from './AnswerAnimation';
+import { initSound, isMuted, setMuted } from './sound';
 
 const USERS = ["Milan", "Anđelija", "Tata"]; // Replace with dynamic data if needed
 
@@ -109,6 +110,13 @@ function MathTasks() {
     const [feedbackPositive, setFeedbackPositive] = useState(false);
     const [answerAnimation, setAnswerAnimation] = useState(null);
 
+    // Space version (spaceship bombs the fortress) vs classic version.
+    const [advancedMode, setAdvancedMode] = useState(false);
+    const [damage, setDamage] = useState(0);       // fortress hits this test
+    const [showFinale, setShowFinale] = useState(false); // hold the last animation
+    const [soundMuted, setSoundMuted] = useState(isMuted);
+    const finaleTimerRef = useRef(null);
+
     const [num1, setNum1] = useState(0);
     const [num2, setNum2] = useState(0);
     const [operation, setOperation] = useState('+');
@@ -164,8 +172,9 @@ function MathTasks() {
         }));
     };
 
-    // Function to start the exercise
-    const startExercise = () => {
+    // Function to start the exercise. `advanced` starts the space version
+    // (spaceship vs fortress, with sound); otherwise the classic original.
+    const startExercise = (advanced = false) => {
         if (!selectedUser) {
             setFeedback('Izaberite korisnika.');
             return;
@@ -177,11 +186,25 @@ function MathTasks() {
         setFeedback(''); // Don't leak messages from the previous test into the new one
         setFeedbackPositive(false);
         setAnswerAnimation(null); // don't replay the last answer's animation
+        setAdvancedMode(advanced);
+        setDamage(0);
+        setShowFinale(false);
+        if (finaleTimerRef.current) {
+            clearTimeout(finaleTimerRef.current);
+            finaleTimerRef.current = null;
+        }
+        if (advanced) initSound(); // user gesture: allowed to start audio
         setIsStarted(true);
         setTaskCount(0);
         usedProblemsRef.current = new Set(); // Fresh problem pool for the new test
         setCurrentProblem(generateProblem());
         setStartTime(new Date()); // Record the start time
+    };
+
+    const toggleSound = () => {
+        const nextMuted = !soundMuted;
+        setSoundMuted(nextMuted);
+        setMuted(nextMuted);
     };
 
     // A real <form> lets the mobile keyboard's action key ("Go" via
@@ -194,7 +217,7 @@ function MathTasks() {
 
     const restartTest = () => {
         setIncorrectAnswers([]);
-        startExercise();
+        startExercise(advancedMode); // repeat the same version
     };
 
     // Function to handle input change
@@ -327,24 +350,40 @@ function MathTasks() {
             }
         }
 
-        // Procedural reward animation: spaceship bombs the fortress. Correct =
-        // direct hit; wrong = a miss whose direction and size mirror the error
-        // (too big overshoots, too small falls short).
+        // Procedural reward animation (space version): correct = direct hit
+        // that damages the fortress; wrong = a miss whose direction and size
+        // mirror the error (too big overshoots, too small falls short).
+        const preDamage = damage;
+        const finalTask = taskCount === 9;
         setAnswerAnimation({
             correct: isCorrect,
             diff: Number(userAnswer) - correctAnswer,
             id: Date.now(),
+            final: finalTask && isCorrect,
+            preDamage,
         });
+        if (isCorrect) setDamage(preDamage + 1);
 
         if (taskCount < 9) {
             setCurrentProblem(generateProblem()); // Generate a new problem
         }
         setUserAnswer(''); // Reset answer input
 
-        if (taskCount === 9) {
+        if (finalTask) {
             const elapsed = Math.floor((new Date() - startTime) / 1000);
             setElapsedTime(elapsed);
             completeExam(elapsed, updatedIncorrectAnswers);
+
+            if (advancedMode) {
+                // Hold the last bombing run (and the collapse on a perfect
+                // test) before showing the results.
+                setShowFinale(true);
+                if (finaleTimerRef.current) clearTimeout(finaleTimerRef.current);
+                finaleTimerRef.current = setTimeout(
+                    () => setShowFinale(false),
+                    isCorrect ? 4500 : 2600
+                );
+            }
         }
 
         setTaskCount(taskCount + 1);
@@ -362,6 +401,11 @@ function MathTasks() {
             inputRef.current.focus();
         }
     }, [isStarted, taskCount]);
+
+    // Never leave a pending finale timer behind
+    useEffect(() => () => {
+        if (finaleTimerRef.current) clearTimeout(finaleTimerRef.current);
+    }, []);
 
     useEffect(() => {
         if (incorrectAnswers.length === 0 && taskCount === 10) {
@@ -412,9 +456,23 @@ function MathTasks() {
                             <div className="math-problem">
                                 <h2>{currentProblem}</h2>
                             </div>
-                            <p className="task-counter">Zadatak {taskCount + 1} od 10</p>
+                            <div className="test-header">
+                                <p className="task-counter">Zadatak {taskCount + 1} od 10</p>
+                                {advancedMode && (
+                                    <button
+                                        type="button"
+                                        className="sound-toggle"
+                                        onClick={toggleSound}
+                                        title={soundMuted ? 'Uključi zvuk' : 'Isključi zvuk'}
+                                    >
+                                        {soundMuted ? '🔇' : '🔊'}
+                                    </button>
+                                )}
+                            </div>
 
-                            <AnswerAnimation event={answerAnimation} />
+                            {advancedMode && (
+                                <AnswerAnimation event={answerAnimation} damage={damage} />
+                            )}
 
                             <input
                                 type="number"
@@ -437,6 +495,17 @@ function MathTasks() {
                                 <p>{feedback}</p>
                             </div>
                         </form>
+                    ) : showFinale ? (
+                        <div className="finale">
+                            {/* A fresh AnswerAnimation instance replays the
+                                last event: the collapse on a perfect test. */}
+                            <AnswerAnimation event={answerAnimation} damage={damage} />
+                            <p className="finale-message">
+                                {damage >= 10
+                                    ? 'Tvrđava je srušena! 🎉'
+                                    : 'Tvrđava je preživela ovaj napad! 🏰'}
+                            </p>
+                        </div>
                     ) : (
                         <>
                             <button onClick={restartTest}>Ponovi</button>
@@ -459,7 +528,22 @@ function MathTasks() {
                 </>
             ) : (
                 <>
-                    <button onClick={startExercise}>Započni</button>
+                    <div className="start-buttons">
+                        <button onClick={() => startExercise(false)}>
+                            Započni — klasična verzija
+                        </button>
+                        <button onClick={() => startExercise(true)}>
+                            Započni — svemirska verzija 🚀
+                        </button>
+                    </div>
+                    <button
+                        type="button"
+                        className="sound-toggle"
+                        onClick={toggleSound}
+                        title={soundMuted ? 'Uključi zvuk (svemirska verzija)' : 'Isključi zvuk (svemirska verzija)'}
+                    >
+                        {soundMuted ? '🔇' : '🔊'}
+                    </button>
                     <div className="feedback" role="status" aria-live="polite">
                         <p>{feedback}</p>
                     </div>
