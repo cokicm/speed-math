@@ -48,10 +48,15 @@ npm run test:watch # testovi u watch režimu
 
 ## Napomene
 
-- Zadatak i polje za odgovor dele jedan red (radni stil: `7 + 5 = ___`), pa
-  tastatura na telefonu nikad ne može da sakrije zadatak. Panel za podešavanje
-  (operacije, interval) se sakriva tokom testa da bi sve važno stalo iznad
-  tastature (`interactive-widget=resizes-content`).
+- Odgovor se unosi velikom numeričkom tastaturom u aplikaciji (deca se ne
+  bore sa sistemskom tastaturom — ona se uopšte ne otvara). Fizička tastatura
+  na računaru takođe radi (cifre, Backspace, Enter). Zadatak i odgovor dele
+  jedan red (radni stil: `7 + 5 = ___`). Panel za podešavanje (operacije,
+  interval) se sakriva tokom testa.
+- Pre testa se prikazuje odbrojavanje 3-2-1; vreme počinje tek kad se pojavi
+  prvi zadatak.
+- Niz tačnih odgovora se prikazuje kao 🔥 u zaglavlju, a najbolje vreme na
+  početnom ekranu (🥇) daje cilj za pobediti.
 - Zadaci se ne ponavljaju unutar jednog testa; ako je mogućih kombinacija
   manje od potrebnog broja, dozvoljeno je ponavljanje (umesto zamrzavanja).
 - Istorija se čuva do 50 testova.

@@ -111,6 +111,52 @@ function IncorrectAnswers({ incorrectAnswers, duration }) {
     );
 }
 
+// Big in-app numeric keypad: children never fight the tiny on-screen system
+// keyboard — it never opens at all — and every key is a large touch target.
+function Keypad({ onDigit, onBackspace, onSubmit, disabled, canSubmit }) {
+    return (
+        <div className="keypad" role="group" aria-label="Tastatura za unos odgovora">
+            {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+                <button
+                    key={digit}
+                    type="button"
+                    className="keypad-key"
+                    onClick={() => onDigit(digit)}
+                    disabled={disabled}
+                >
+                    {digit}
+                </button>
+            ))}
+            <button
+                type="button"
+                className="keypad-key keypad-back"
+                onClick={onBackspace}
+                disabled={disabled}
+                aria-label="Obriši poslednju cifru"
+            >
+                ⌫
+            </button>
+            <button
+                type="button"
+                className="keypad-key"
+                onClick={() => onDigit('0')}
+                disabled={disabled}
+            >
+                0
+            </button>
+            <button
+                type="button"
+                className="keypad-key keypad-submit"
+                onClick={onSubmit}
+                disabled={disabled || !canSubmit}
+                aria-label="Potvrdi odgovor"
+            >
+                ✓
+            </button>
+        </div>
+    );
+}
+
 function MathTasks() {
     // State variables
     const [currentProblem, setCurrentProblem] = useState('');
@@ -126,12 +172,14 @@ function MathTasks() {
     const [soundMuted, setSoundMuted] = useState(isMuted);
     const finaleTimerRef = useRef(null);
 
+    const [countdown, setCountdown] = useState(null); // 3-2-1 before the test
+    const [streak, setStreak] = useState(0);          // consecutive correct answers
+    const bestStreakRef = useRef(0);                 // longest streak this test
+
     const [num1, setNum1] = useState(0);
     const [num2, setNum2] = useState(0);
     const [operation, setOperation] = useState('+');
     const [feedback, setFeedback] = useState('');
-
-    const inputRef = useRef(null);
 
     const [startTime, setStartTime] = useState(null);
     const [elapsedTime, setElapsedTime] = useState(null);
@@ -165,11 +213,12 @@ function MathTasks() {
         }
     }, [examRecords]);
 
-    const completeExam = (timeTaken, finalIncorrectAnswers) => {
+    const completeExam = (timeTaken, finalIncorrectAnswers, bestStreak) => {
         const newRecord = {
             completedAt: new Date().toISOString(),
             timeTaken,
             incorrectAnswers: finalIncorrectAnswers,
+            bestStreak,
         };
 
         setExamRecords(prevRecords => [...prevRecords, newRecord].slice(-MAX_STORED_RECORDS));
@@ -195,9 +244,11 @@ function MathTasks() {
         if (advanced) initSound(); // user gesture: allowed to start audio
         setIsStarted(true);
         setTaskCount(0);
+        setUserAnswer('');
+        setStreak(0);
+        bestStreakRef.current = 0;
         usedProblemsRef.current = new Set(); // Fresh problem pool for the new test
-        setCurrentProblem(generateProblem());
-        setStartTime(new Date()); // Record the start time
+        setCountdown(3); // the problem and the timer start when the countdown ends
         try { window.scrollTo(0, 0); } catch (error) { /* non-fatal */ }
     };
 
@@ -205,14 +256,6 @@ function MathTasks() {
         const nextMuted = !soundMuted;
         setSoundMuted(nextMuted);
         setMuted(nextMuted);
-    };
-
-    // A real <form> lets the mobile keyboard's action key ("Go" via
-    // enterKeyHint) submit the answer natively, and gives the submit button
-    // a disabled state until an answer is typed.
-    const handleSubmit = (event) => {
-        event.preventDefault(); // a native submit would reload the page
-        evaluateAnswer();
     };
 
     const restartTest = () => {
@@ -229,11 +272,17 @@ function MathTasks() {
         setFeedbackPositive(false);
         setAnswerAnimation(null);
         setDamage(0);
+        setStreak(0);
     };
 
-    // Function to handle input change
-    const handleInputChange = (event) => {
-        setUserAnswer(event.target.value);
+    // Keypad input: digits append (max 3, answers can't exceed 100 with the
+    // 1-10 range), a leading zero is replaced, backspace deletes the last digit.
+    const handleDigit = (digit) => {
+        setUserAnswer(prev => (prev === '0' ? digit : prev.length >= 3 ? prev : prev + digit));
+    };
+
+    const handleBackspace = () => {
+        setUserAnswer(prev => prev.slice(0, -1));
     };
 
     // Function to generate a random math problem
@@ -305,6 +354,7 @@ function MathTasks() {
     };
 
     const evaluateAnswer = () => {
+        if (countdown !== null) return; // still counting down
         // Check if the answer is not empty and is a number
         if (userAnswer.trim() === '' || isNaN(userAnswer)) {
             setFeedback('Unesite validan broj.');
@@ -375,6 +425,15 @@ function MathTasks() {
         });
         if (isCorrect) setDamage(preDamage + 1);
 
+        // Streak of consecutive correct answers
+        if (isCorrect) {
+            const nextStreak = streak + 1;
+            setStreak(nextStreak);
+            bestStreakRef.current = Math.max(bestStreakRef.current, nextStreak);
+        } else {
+            setStreak(0);
+        }
+
         if (taskCount < 9) {
             setCurrentProblem(generateProblem()); // Generate a new problem
         }
@@ -383,7 +442,7 @@ function MathTasks() {
         if (finalTask) {
             const elapsed = Math.floor((new Date() - startTime) / 1000);
             setElapsedTime(elapsed);
-            completeExam(elapsed, updatedIncorrectAnswers);
+            completeExam(elapsed, updatedIncorrectAnswers, bestStreakRef.current);
 
             if (advancedMode) {
                 // Hold the last bombing run (and the collapse on a perfect
@@ -407,11 +466,41 @@ function MathTasks() {
         }));
     };
 
+    // 3-2-1 countdown: the problem and the timer only start when it finishes,
+    // so nobody loses seconds while still picking the phone up.
     useEffect(() => {
-        if (isStarted && taskCount < 10 && inputRef.current) {
-            inputRef.current.focus();
+        if (countdown === null) return;
+        if (countdown === 0) {
+            setCountdown(null);
+            setCurrentProblem(generateProblem());
+            setStartTime(new Date());
+            return;
         }
-    }, [isStarted, taskCount]);
+        const timer = setTimeout(() => setCountdown(c => c - 1), 700);
+        return () => clearTimeout(timer);
+    }, [countdown]);
+
+    // Physical keyboard support (desktop): digits type, Backspace deletes,
+    // Enter submits. preventDefault keeps a focused button from also firing
+    // and Backspace from navigating back.
+    useEffect(() => {
+        if (!isStarted || taskCount >= 10 || countdown !== null) return;
+
+        const onKeyDown = (event) => {
+            if (/^[0-9]$/.test(event.key)) {
+                setUserAnswer(prev =>
+                    prev === '0' ? event.key : prev.length >= 3 ? prev : prev + event.key);
+            } else if (event.key === 'Backspace') {
+                event.preventDefault();
+                setUserAnswer(prev => prev.slice(0, -1));
+            } else if (event.key === 'Enter') {
+                event.preventDefault();
+                if (userAnswer !== '') evaluateAnswer();
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    });
 
     // Never leave a pending finale timer behind
     useEffect(() => () => {
@@ -454,12 +543,15 @@ function MathTasks() {
             {isStarted ? (
                 <>
                     {taskCount < 10 ? (
-                        <form onSubmit={handleSubmit}>
-                            {/* Compact top bar: keeps everything essential
-                                above the on-screen keyboard */}
+                        <div>
                             <div className="test-top">
                                 <span className="test-title">Brza matematika</span>
                                 <span className="task-counter">Zadatak {taskCount + 1} od 10</span>
+                                {streak >= 2 && (
+                                    <span className="streak" title="Niz tačnih odgovora">
+                                        🔥 {streak}
+                                    </span>
+                                )}
                                 {advancedMode && (
                                     <button
                                         type="button"
@@ -476,33 +568,34 @@ function MathTasks() {
                                 <AnswerAnimation event={answerAnimation} damage={damage} />
                             )}
 
-                            {/* Worksheet-style equation row: the problem and the
-                                answer field share one line, so the keyboard can
-                                never separate the task from the input */}
+                            {/* Worksheet-style equation row. The answer is
+                                typed on the big in-app keypad below, so the
+                                system keyboard never appears at all. */}
                             <div className="equation">
-                                <span className="equation-text">{currentProblem}</span>
-                                <input
-                                    type="number"
-                                    className="answer-input"
-                                    value={userAnswer}
-                                    onChange={handleInputChange}
-                                    ref={inputRef}
-                                    enterKeyHint="go"
-                                    autoComplete="off"
-                                    aria-label="Odgovor"
-                                />
+                                {countdown !== null ? (
+                                    <span className="countdown">{countdown}</span>
+                                ) : (
+                                    <>
+                                        <span className="equation-text">{currentProblem}</span>
+                                        <span className="answer-display" aria-label="Vaš odgovor">
+                                            {userAnswer}
+                                        </span>
+                                    </>
+                                )}
                             </div>
 
-                            <button type="submit" disabled={userAnswer.trim() === ''}>
-                                Potvrdi
-                            </button>
+                            <Keypad
+                                disabled={countdown !== null}
+                                canSubmit={userAnswer !== ''}
+                                onDigit={handleDigit}
+                                onBackspace={handleBackspace}
+                                onSubmit={evaluateAnswer}
+                            />
 
-                            {/* Feedback sits right under the input so it stays
-                                visible above the on-screen keyboard */}
                             <div className={`feedback ${feedbackPositive ? 'positive' : ''}`} role="status" aria-live="polite">
                                 <p>{feedback}</p>
                             </div>
-                        </form>
+                        </div>
                     ) : showFinale ? (
                         <div className="finale">
                             {/* A fresh AnswerAnimation instance replays the
@@ -539,6 +632,11 @@ function MathTasks() {
                 </>
             ) : (
                 <>
+                    {examRecords.length > 0 && (
+                        <p className="best-time">
+                            🥇 Najbolje vreme: {Math.min(...examRecords.map((r) => r.timeTaken))}s
+                        </p>
+                    )}
                     <div className="start-buttons">
                         <button onClick={() => startExercise(false)}>
                             Započni — klasična verzija
