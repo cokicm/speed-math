@@ -1,19 +1,65 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import ReactConfetti from 'react-confetti';
-import { Range } from "react-range";
 import UserMetricDisplay from './UserMetricDisplay';
 import AnswerAnimation from './AnswerAnimation';
 import { initSound, isMuted, setMuted } from './sound';
 
-// Slider bounds. Kept in one place so the Range props and the highlight
-// geometry below can never drift apart. The max doubles as the knowledge
-// cap: for +/- it bounds the RESULT (a child who has learned numbers up to
-// the max can answer every task), for ×/÷ it bounds the numbers appearing
-// in the task. It reaches 20 so sums beyond 10 stay available as the child
-// grows.
-const RANGE_MIN = 1;
-const RANGE_MAX = 20;
-const RANGE_SPAN = RANGE_MAX - RANGE_MIN;
+// School-aligned levels — the same language parents and teachers use
+// ("brojevi do 10 / do 20 / do 100"). The mapping is the single source of
+// truth for what each level means per operation:
+//   - Sabiranje/Oduzimanje: ALL numbers in the task — including the result —
+//     stay within the level, so a child at that school level can answer
+//     every task.
+//   - Množenje: the factors stay small enough for the level (a product can
+//     exceed it — that is inherent to learning the times table).
+//   - Deljenje: the dividend stays within the level.
+const LEVELS = [
+    { label: 'do 10', plus: 10, minus: 10, mul: 5, div: 10 },
+    { label: 'do 20', plus: 20, minus: 20, mul: 10, div: 20 },
+    { label: 'do 100', plus: 100, minus: 100, mul: 10, div: 100 },
+];
+
+const OPERATION_SYMBOLS = {
+    '+': '+',
+    '-': '-',
+    '*': '×',
+    '/': '÷',
+};
+
+const rand = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
+
+// Pure operand generation per operation, bounded by the level config.
+// Shared by the real problem generator and the start-screen example
+// preview so they can never drift apart.
+const pickOperands = (op, cfg) => {
+    switch (op) {
+        case '+': {
+            // Pick the sum first so it never exceeds the level bound.
+            const sum = rand(2, cfg.plus);
+            const a = rand(1, sum - 1);
+            return [a, sum - a];
+        }
+        case '-': {
+            // Subtract the smaller from the larger: non-negative result,
+            // everything within the level.
+            const x = rand(1, cfg.minus);
+            const y = rand(1, cfg.minus);
+            return [Math.max(x, y), Math.min(x, y)];
+        }
+        case '*':
+            // Factors >= 2 so the tasks stay interesting.
+            return [rand(2, cfg.mul), rand(2, cfg.mul)];
+        case '/': {
+            // Dividend: a multiple of the divisor that stays within the level.
+            const b = rand(2, cfg.div);
+            const qMax = Math.floor(cfg.div / b);
+            const q = rand(Math.max(1, Math.min(2, qMax)), qMax);
+            return [b * q, b];
+        }
+        default:
+            return [0, 0];
+    }
+};
 
 const RECORDS_STORAGE_KEY = 'brza-matematika-records';
 const MAX_STORED_RECORDS = 50;
@@ -49,10 +95,8 @@ const OPERATION_LABELS = {
 
 // TaskTypeSelector and IncorrectAnswers must live OUTSIDE MathTasks: components
 // defined inside another component get a new function identity on every render,
-// so React unmounts and remounts the whole subtree on each state change. While
-// dragging the range slider on a touchscreen, every onChange re-render tears
-// down the DOM mid-gesture, which makes the slider lock up on Android Chrome.
-function TaskTypeSelector({ selectedOperations, onOperationChange, rangeValues, onRangeChange }) {
+// so React unmounts and remounts the whole subtree on each state change.
+function TaskTypeSelector({ selectedOperations, onOperationChange, level, onLevelChange, examples }) {
     return (
         <div className="task-type-selector">
             {['+', '-', '*', '/'].map(op => (
@@ -64,40 +108,23 @@ function TaskTypeSelector({ selectedOperations, onOperationChange, rangeValues, 
                     {OPERATION_LABELS[op]}
                 </button>
             ))}
-            <label className="range-label">
-                Interval brojeva: {rangeValues[0]} - {rangeValues[1]}
-            </label>
 
-            <div className="range-container">
-                <Range
-                    step={1}
-                    min={RANGE_MIN}
-                    max={RANGE_MAX}
-                    values={rangeValues}
-                    onChange={onRangeChange}
-                    renderTrack={({ props, children }) => (
-                        <div {...props} className="range-track">
-                            <div
-                                className="range-track-highlight"
-                                style={{
-                                    left: `${((rangeValues[0] - RANGE_MIN) / RANGE_SPAN) * 100}%`,
-                                    width: `${((rangeValues[1] - rangeValues[0]) / RANGE_SPAN) * 100}%`,
-                                }}
-                            />
-                            {children}
-                        </div>
-                    )}
-                    renderThumb={({ props, index }) => (
-                        <div {...props} className="range-thumb">
-                            {rangeValues[index]}
-                        </div>
-                    )}
-                />
+            <div className="level-selector">
+                <span className="level-label">Nivo:</span>
+                {LEVELS.map((lvl, index) => (
+                    <button
+                        key={lvl.label}
+                        className={`level-button ${level === index ? 'selected' : ''}`}
+                        onClick={() => onLevelChange(index)}
+                    >
+                        {lvl.label}
+                    </button>
+                ))}
             </div>
 
-            {selectedOperations['+'] && (
-                <p className="range-hint">
-                    Sabiranje: zbir ne prelazi {rangeValues[1]}
+            {examples && (
+                <p className="level-examples">
+                    Primer: {examples}
                 </p>
             )}
         </div>
@@ -210,7 +237,7 @@ function MathTasks() {
         '/': false,
     });
 
-    const [rangeValues, setRangeValues] = useState([1, 10]);
+    const [levelIndex, setLevelIndex] = useState(0); // school level, indexes LEVELS
 
     const [examRecords, setExamRecords] = useState(loadExamRecords);
 
@@ -295,69 +322,35 @@ function MathTasks() {
         setUserAnswer(prev => prev.slice(0, -1));
     };
 
+    // Live preview on the start screen: one true sample problem (with its
+    // answer) per selected operation, so the parent sees exactly what the
+    // child will get at the chosen level. Regenerated only when the
+    // operations or the level change, not on every render.
+    const exampleProblems = useMemo(() => {
+        const ops = Object.keys(selectedOperations).filter(op => selectedOperations[op]);
+        if (ops.length === 0) return null;
+        const cfg = LEVELS[levelIndex];
+        return ops.map(op => {
+            const [a, b] = pickOperands(op, cfg);
+            const answer = op === '+' ? a + b : op === '-' ? a - b : op === '*' ? a * b : a / b;
+            return `${a} ${OPERATION_SYMBOLS[op]} ${b} = ${answer}`;
+        }).join('   ·   ');
+    }, [selectedOperations, levelIndex]);
+
     // Function to generate a random math problem
     const generateProblem = () => {
         const availableOperations = Object.keys(selectedOperations).filter(op => selectedOperations[op]);
         const randomOperation = availableOperations[Math.floor(Math.random() * availableOperations.length)];
+        const cfg = LEVELS[levelIndex];
 
         let operand1 = 0;
         let operand2 = 0;
-
-        const minNumber = rangeValues[0];
-        const maxNumber = rangeValues[1];
-        const rand = (lo, hi) => lo + Math.floor(Math.random() * (hi - lo + 1));
-
         let problemString;
         let attempts = 0;
         const MAX_ATTEMPTS = 1000; // Hard cap so the uniqueness retry loop can never run forever
 
         do {
-            switch (randomOperation) {
-                case '+': {
-                    // Sum-capped addition: the result never exceeds the interval
-                    // max — a child who has learned numbers up to the max can
-                    // always answer (no more 9 + 8 = 17 for a 1-10 interval).
-                    // If the interval is too narrow for two operands >= min
-                    // (2*min > max), the knowledge cap wins and smaller operands
-                    // are allowed — an easy sum beats an impossible task.
-                    const sumLo = 2 * minNumber <= maxNumber ? 2 * minNumber : 2;
-                    const sum = rand(sumLo, maxNumber);
-                    const opLo = sum - minNumber >= minNumber ? minNumber : 1;
-                    operand1 = rand(opLo, sum - opLo);
-                    operand2 = sum - operand1;
-                    break;
-                }
-                case '-': {
-                    // Both operands inside the selected interval; subtract the
-                    // smaller from the larger so the result stays non-negative.
-                    const a = rand(minNumber, maxNumber);
-                    const b = rand(minNumber, maxNumber);
-                    operand1 = Math.max(a, b);
-                    operand2 = Math.min(a, b);
-                    break;
-                }
-                case '*': {
-                    // Keep operands >= 2 so tasks stay interesting, but never
-                    // outside the selected interval.
-                    const lower = Math.min(Math.max(2, minNumber), maxNumber);
-                    operand1 = rand(lower, maxNumber);
-                    operand2 = rand(lower, maxNumber);
-                    break;
-                }
-                case '/': {
-                    // Divisor inside the interval; the dividend is a multiple of
-                    // it that also stays inside the interval (previously the
-                    // dividend could reach max * max, e.g. 100 for a 1-10 range).
-                    const lower = Math.min(Math.max(2, minNumber), maxNumber);
-                    operand2 = rand(lower, maxNumber);
-                    const qMax = Math.floor(maxNumber / operand2);
-                    const qMin = Math.max(1, Math.min(2, qMax));
-                    operand1 = operand2 * rand(qMin, qMax);
-                    break;
-                }
-                default:
-                    break;
-            }
+            [operand1, operand2] = pickOperands(randomOperation, cfg);
             problemString = `${operand1} ${randomOperation} ${operand2}`;
             attempts++;
         } while (usedProblemsRef.current.has(problemString) && attempts < MAX_ATTEMPTS);
@@ -370,7 +363,8 @@ function MathTasks() {
         setNum2(operand2);
         setOperation(randomOperation);
 
-        return `${operand1} ${randomOperation} ${operand2} =`;
+        // Display with proper math symbols (× and ÷) for the children
+        return `${operand1} ${OPERATION_SYMBOLS[randomOperation]} ${operand2} =`;
     };
 
     const evaluateAnswer = () => {
@@ -554,8 +548,9 @@ function MathTasks() {
                     <TaskTypeSelector
                         selectedOperations={selectedOperations}
                         onOperationChange={handleOperationChange}
-                        rangeValues={rangeValues}
-                        onRangeChange={setRangeValues}
+                        level={levelIndex}
+                        onLevelChange={setLevelIndex}
+                        examples={exampleProblems}
                     />
                 </>
             )}

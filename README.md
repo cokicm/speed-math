@@ -1,7 +1,7 @@
 # Brza Matematika
 
-Mali React test brzine računanja: izaberi operacije (+, −, ×, ÷) i interval
-brojeva, pa reši 10 zadataka što brže. Rezultati (vreme i greške) čuvaju se u
+Mali React test brzine računanja: izaberi operacije (+, −, ×, ÷) i nivo
+(brojevi do 10, 20 ili 100), pa reši 10 zadataka što brže. Rezultati (vreme i greške) čuvaju se u
 `localStorage` i prikazuju se kao statistika posle svakog testa.
 Prijavite grešku: mita.cokic@gmail.com
 
@@ -41,7 +41,7 @@ npm run test:watch # testovi u watch režimu
 - `src/sound.js` — proceduralni zvuk (WebAudio): whoosh, zvižduk bombe, eksplozija,
   promašaj, rušenje
 - `src/UserMetricDisplay.jsx` — statistika i istorija testova
-- `src/TaskTypeSelector` — biranje operacija i intervala brojeva
+- `src/TaskTypeSelector` — biranje operacija, nivoa i pregled primera zadataka
 - `src/App.jsx` — koren aplikacije
 - `index.html` — HTML ulazna tačka (Vite konvencija)
 - `public/` — statika (manifest, ikonice, robots.txt)
@@ -59,10 +59,11 @@ npm run test:watch # testovi u watch režimu
   početnom ekranu (🥇) daje cilj za pobediti.
 - Zadaci se ne ponavljaju unutar jednog testa; ako je mogućih kombinacija
   manje od potrebnog broja, dozvoljeno je ponavljanje (umesto zamrzavanja).
-- Interval brojeva je ujedno „granica znanja“: kod sabiranja zbir (i kod
-  oduzimanja rezultat) nikad ne prelazi gornju granicu, pa dete koje zna
-  brojeve do 10 uvek može da reši zadatak (nema 9 + 8 = 17). Kod sabiranja se
-  ispod klizača prikazuje nadpis „Zbir ne prelazi …“ koji se menja sa
-  klizačem. Kod množenja i deljenja gornja granica važi za brojeve u zadatku.
-  Klizač ide do 20, pa zbirovi preko 10 ostaju dostupni kad dete napreduje.
+- Nivoi prate školski program („do 10“, „do 20“, „do 100“) i jednoznačno su
+  mapirani po operacijama: kod sabiranja i oduzimanja SVI brojevi u zadatku —
+  uključujući rezultat — ostaju u granici nivoa; kod množenja u granici
+  ostaju faktori (proizvod može biti veći, jer je to poenta učenja tablice);
+  kod deljenja u granici ostaje deljenik. Ispod tastera se uživo prikazuju
+  primeri zadataka sa rešenjima, tako da roditelj odmah vidi šta dete dobija
+  na izabranom nivou.
 - Istorija se čuva do 50 testova.

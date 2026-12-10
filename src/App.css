@@ -516,59 +516,46 @@ button:not(:disabled):active {
   }
 }
 
-.range-label {
-  font-size: 16px;
-  margin-top: 10px;
-}
-
-.range-hint {
+/* School-aligned level chips ("Nivo: do 10 / do 20 / do 100") */
+.level-selector {
   width: 100%;
-  margin: 2px 0 0;
-  text-align: center;
-  font-size: 0.85rem;
-  color: #777;
-}
-
-.range-container {
-  width: 100%;
-  padding: 10px 0;
-  position: relative;
-}
-
-.range-track {
-  height: 8px;
-  width: 100%;
-  background: #ddd;
-  border-radius: 3px;
-  position: relative;
-  /* react-range only sets touch-action: none on the THUMBS, not the track.
-     Without it the browser competes for the gesture (vertical pan wins),
-     so drags started on the track stutter or die mid-gesture on touch. */
-  touch-action: none;
-}
-
-.range-track-highlight {
-  height: 8px;
-  background: #4caf50;
-  border-radius: 20px;
-  position: absolute;
-  pointer-events: none;
-  /* NO transitions here: react-range moves thumbs via imperative transforms
-     in componentDidUpdate (instant, no easing), so any transition on the
-     highlight makes it rubber-band behind the thumb on every drag frame. */
-}
-
-.range-thumb {
-  height: 28px;
-  width: 28px;
-  background:#4caf50;
-  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
-  font-size: 13px;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.level-label {
+  font-size: 16px;
   font-weight: bold;
-  user-select: none;
-  cursor: grab;
+}
+
+.level-button {
+  padding: 8px 14px;
+  margin: 0;
+  min-height: 40px;
+  border: 2px solid var(--secondary-color);
+  background-color: var(--white);
+  color: var(--text-color);
+  border-radius: var(--border-radius);
+  cursor: pointer;
+  transition: var(--transition);
+  font-size: 0.95rem;
+}
+
+.level-button.selected {
+  background-color: var(--primary-color);
+  color: var(--white);
+  border-color: var(--primary-color);
+}
+
+/* Live sample problems for the selected operations and level */
+.level-examples {
+  width: 100%;
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 0.95rem;
+  color: #555;
 }
