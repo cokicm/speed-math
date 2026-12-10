@@ -465,7 +465,7 @@ function MathTasks() {
                 if (finaleTimerRef.current) clearTimeout(finaleTimerRef.current);
                 finaleTimerRef.current = setTimeout(
                     () => setShowFinale(false),
-                    isCorrect ? 4500 : 2600
+                    isCorrect ? 5500 : 3500
                 );
             }
         }

@@ -617,7 +617,7 @@ describe('space version', () => {
         expect(screen.queryByTestId('confetti')).not.toBeNull();
         expect(screen.queryByText(/test je završen/i)).toBeNull(); // results wait
 
-        await act(async () => { vi.advanceTimersByTime(5000); });
+        await act(async () => { vi.advanceTimersByTime(6000); });
         expect(screen.getByText(/test je završen/i)).toBeInTheDocument();
     });
 
@@ -628,7 +628,7 @@ describe('space version', () => {
         expect(screen.getByText(/tvrđava je preživela ovaj napad!/i)).toBeInTheDocument();
         expect(screen.queryByTestId('confetti')).toBeNull();
 
-        await act(async () => { vi.advanceTimersByTime(3000); });
+        await act(async () => { vi.advanceTimersByTime(4500); });
         expect(screen.getByText(/test je završen/i)).toBeInTheDocument();
     });
 
@@ -643,7 +643,7 @@ describe('space version', () => {
     test('Ponovi restarts the same version with a fresh countdown', async () => {
         const { container } = render(<App />);
         await completeTest(container, { version: /svemirska/i });
-        await act(async () => { vi.advanceTimersByTime(5000); });
+        await act(async () => { vi.advanceTimersByTime(6000); });
 
         fireEvent.click(screen.getByRole('button', { name: /ponovi/i }));
 

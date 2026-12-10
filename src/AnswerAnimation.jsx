@@ -410,7 +410,16 @@ function createScenario(scene, event) {
     const speed = rand(190, 260);
     const vx = dir * speed;
     const targetY = event.correct ? groundY - FORTRESS_WALL + 4 : groundY - 3;
-    const shipY = rand(20, Math.max(24, targetY - 26));
+
+    // Flight altitude scales with the sky (the canvas is tall), but is capped
+    // so the SOLVED release point stays inside the scene: releaseX = fx -
+    // vx*tFall, so |vx*tFall| must not exceed w/2 - 12. If it did, the clamp
+    // would move the release point and break the aim — a correct answer
+    // would visibly miss on narrow screens.
+    const tSafe = (w / 2 - 12) / Math.abs(vx);
+    const maxDy = Math.max(8, Math.min(targetY - 20, 0.5 * GRAVITY * tSafe * tSafe));
+    const dy = rand(Math.min(26, maxDy), maxDy); // a short arc at minimum when possible
+    const shipY = targetY - dy;
     const tFall = Math.sqrt(Math.max(2 * (targetY - shipY), 1) / GRAVITY);
 
     // Solve the release point so the bomb's parabola ends on the target:
