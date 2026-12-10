@@ -24,7 +24,11 @@ npm run test:watch # testovi u watch režimu
 ## Struktura
 
 - `src/MathTasks.jsx` — glavna logika: generisanje zadataka, ocenjivanje, timer
-- `src/TaskTypeSelector` / `src/UserMetricDisplay.jsx` — UI komponente
+- `src/AnswerAnimation.jsx` — proceduralna animacija odgovora: svemirski brod
+  bombarduje tvrđavu (pogodak = tačan odgovor; promašaj odražava grešku —
+  prevelik odgovor preletava, premali padne pre tvrđave, veća greška = veći promašaj)
+- `src/UserMetricDisplay.jsx` — statistika igrača
+- `src/TaskTypeSelector` — biranje operacija i intervala brojeva
 - `src/App.jsx` — koren aplikacije
 - `index.html` — HTML ulazna tačka (Vite konvencija)
 - `public/` — statika (manifest, ikonice, robots.txt)

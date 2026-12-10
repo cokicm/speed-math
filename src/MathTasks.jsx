@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import ReactConfetti from 'react-confetti';
 import { Range } from "react-range";
 import UserMetricDisplay from './UserMetricDisplay';
+import AnswerAnimation from './AnswerAnimation';
 
 const USERS = ["Milan", "Anđelija", "Tata"]; // Replace with dynamic data if needed
 
@@ -105,6 +106,8 @@ function MathTasks() {
     const [currentProblem, setCurrentProblem] = useState('');
     const [userAnswer, setUserAnswer] = useState('');
     const [isStarted, setIsStarted] = useState(false);
+    const [feedbackPositive, setFeedbackPositive] = useState(false);
+    const [answerAnimation, setAnswerAnimation] = useState(null);
 
     const [num1, setNum1] = useState(0);
     const [num2, setNum2] = useState(0);
@@ -172,6 +175,8 @@ function MathTasks() {
             return;
         }
         setFeedback(''); // Don't leak messages from the previous test into the new one
+        setFeedbackPositive(false);
+        setAnswerAnimation(null); // don't replay the last answer's animation
         setIsStarted(true);
         setTaskCount(0);
         usedProblemsRef.current = new Set(); // Fresh problem pool for the new test
@@ -269,6 +274,7 @@ function MathTasks() {
         // Check if the answer is not empty and is a number
         if (userAnswer.trim() === '' || isNaN(userAnswer)) {
             setFeedback('Unesite validan broj.');
+            setFeedbackPositive(false);
             return; // Exit the function to prevent further processing
         }
 
@@ -307,8 +313,12 @@ function MathTasks() {
                 correctAnswer
             }];
 
+        setFeedback(isCorrect
+            ? 'Tačno!'
+            : `Netačno. Tačan odgovor je ${correctAnswer}.`);
+        setFeedbackPositive(isCorrect);
+
         if (!isCorrect) {
-            setFeedback(`Netačno. Tačan odgovor je ${correctAnswer}.`);
             setIncorrectAnswers(updatedIncorrectAnswers);
             // Brief haptic buzz on devices that support it (Android Chrome);
             // iOS Safari silently ignores vibrate().
@@ -316,6 +326,15 @@ function MathTasks() {
                 try { navigator.vibrate(60); } catch (error) { /* non-fatal */ }
             }
         }
+
+        // Procedural reward animation: spaceship bombs the fortress. Correct =
+        // direct hit; wrong = a miss whose direction and size mirror the error
+        // (too big overshoots, too small falls short).
+        setAnswerAnimation({
+            correct: isCorrect,
+            diff: Number(userAnswer) - correctAnswer,
+            id: Date.now(),
+        });
 
         if (taskCount < 9) {
             setCurrentProblem(generateProblem()); // Generate a new problem
@@ -395,6 +414,8 @@ function MathTasks() {
                             </div>
                             <p className="task-counter">Zadatak {taskCount + 1} od 10</p>
 
+                            <AnswerAnimation event={answerAnimation} />
+
                             <input
                                 type="number"
                                 className="answer-input"
@@ -412,7 +433,7 @@ function MathTasks() {
 
                             {/* Feedback sits right under the input so it stays
                                 visible above the on-screen keyboard */}
-                            <div className="feedback" role="status" aria-live="polite">
+                            <div className={`feedback ${feedbackPositive ? 'positive' : ''}`} role="status" aria-live="polite">
                                 <p>{feedback}</p>
                             </div>
                         </form>

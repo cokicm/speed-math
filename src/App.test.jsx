@@ -44,6 +44,14 @@ test('submit button is disabled until an answer is typed', () => {
     expect(submit).toBeEnabled();
 });
 
+test('shows the answer animation canvas during the test', () => {
+  const { container } = render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Milan' }));
+  fireEvent.click(screen.getByRole('button', { name: /sabiranje/i }));
+  fireEvent.click(screen.getByRole('button', { name: /započni/i }));
+  expect(container.querySelector('canvas.answer-animation')).toBeInTheDocument();
+});
+
 test('submitting an answer advances to the next task', () => {
     const { container } = render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Milan' }));
