@@ -395,7 +395,10 @@ function createScenario(scene, event) {
     const groundY = h - GROUND;
     const dir = Math.random() < 0.5 ? 1 : -1;
     const variant = VEHICLES[Math.floor(Math.random() * VEHICLES.length)];
-    scene.fortressX = Math.round(dir > 0 ? w * 0.62 : w * 0.38);
+    // The fortress always sits in the horizontal middle, anchored to the
+    // ground — it must NOT move between answers. Only the flight direction,
+    // altitude, speed and vehicle vary from run to run.
+    scene.fortressX = Math.round(w / 2);
     const fx = scene.fortressX;
     scene.craters = [];
     scene.damage = event.preDamage || 0;
@@ -663,7 +666,7 @@ function AnswerAnimation({ event, damage }) {
             canvas.width = Math.floor(w * scene.dpr);
             canvas.height = Math.floor(h * scene.dpr);
             ctx.setTransform(scene.dpr, 0, 0, scene.dpr, 0, 0);
-            scene.fortressX = Math.round(w * 0.62);
+            scene.fortressX = Math.round(w / 2);
             scene.craters = []; // old positions no longer make sense
             scene.stars = Array.from({ length: Math.max(8, Math.floor(w / 45)) }, () => ({
                 x: rand(2, w - 2),
