@@ -59,4 +59,10 @@ npm run test:watch # testovi u watch režimu
   početnom ekranu (🥇) daje cilj za pobediti.
 - Zadaci se ne ponavljaju unutar jednog testa; ako je mogućih kombinacija
   manje od potrebnog broja, dozvoljeno je ponavljanje (umesto zamrzavanja).
+- Interval brojeva je ujedno „granica znanja“: kod sabiranja zbir (i kod
+  oduzimanja rezultat) nikad ne prelazi gornju granicu, pa dete koje zna
+  brojeve do 10 uvek može da reši zadatak (nema 9 + 8 = 17). Kod sabiranja se
+  ispod klizača prikazuje nadpis „Zbir ne prelazi …“ koji se menja sa
+  klizačem. Kod množenja i deljenja gornja granica važi za brojeve u zadatku.
+  Klizač ide do 20, pa zbirovi preko 10 ostaju dostupni kad dete napreduje.
 - Istorija se čuva do 50 testova.

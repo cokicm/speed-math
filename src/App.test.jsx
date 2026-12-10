@@ -150,6 +150,21 @@ describe('start screen', () => {
         expect(screen.getByText(/interval brojeva: 1 - 10/i)).toBeInTheDocument();
     });
 
+    test('shows the sum-cap hint when Sabiranje is selected, and it follows the slider', () => {
+        const { container } = render(<App />);
+        expect(screen.queryByText(/zbir ne prelazi/i)).toBeNull();
+
+        fireEvent.click(screen.getByRole('button', { name: /sabiranje/i }));
+        expect(screen.getByText(/zbir ne prelazi 10/i)).toBeInTheDocument();
+
+        const maxThumb = container.querySelectorAll('[role="slider"]')[1];
+        fireEvent.keyDown(maxThumb, { key: 'ArrowRight' });
+        expect(screen.getByText(/zbir ne prelazi 11/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /sabiranje/i })); // toggle off
+        expect(screen.queryByText(/zbir ne prelazi/i)).toBeNull();
+    });
+
     test('does not show a personal best when there are no records', () => {
         render(<App />);
         expect(screen.queryByText(/najbolje vreme/i)).toBeNull();
@@ -240,18 +255,68 @@ describe('problem generation', () => {
         return problems;
     };
 
-    test('addition: operands within 1-10, no duplicates', async () => {
+    test('addition: operands within 1-10, the sum never exceeds the max, no duplicates', async () => {
         const { container } = render(<App />);
         const problems = await collectProblems(container, /sabiranje/i);
 
-        problems.forEach(({ a, b }) => {
+        problems.forEach(({ a, b, answer }) => {
             expect(a).toBeGreaterThanOrEqual(1);
             expect(a).toBeLessThanOrEqual(10);
             expect(b).toBeGreaterThanOrEqual(1);
             expect(b).toBeLessThanOrEqual(10);
+            // THE knowledge cap: a child who knows numbers up to 10 can
+            // answer every task — no 9 + 8 = 17 in a 1-10 interval.
+            expect(a + b).toBeLessThanOrEqual(10);
+            expect(answer).toBe(a + b);
         });
         const unique = new Set(problems.map(p => `${p.a}${p.op}${p.b}`));
         expect(unique.size).toBe(10);
+    });
+
+    test('addition: raising the slider max raises the sum cap', async () => {
+        const { container } = render(<App />);
+        fireEvent.click(screen.getByRole('button', { name: /sabiranje/i }));
+
+        // react-range thumbs support the keyboard; walk the max thumb from
+        // 10 up to 20 with ArrowRight
+        const maxThumb = container.querySelectorAll('[role="slider"]')[1];
+        for (let i = 0; i < 10; i++) {
+            fireEvent.keyDown(maxThumb, { key: 'ArrowRight' });
+        }
+        expect(screen.getByText(/interval brojeva: 1 - 20/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /klasična/i }));
+        await finishCountdown(container);
+        for (let task = 0; task < 10; task++) {
+            const { a, b, answer } = parseProblem(container);
+            expect(answer).toBe(a + b);
+            expect(answer).toBeLessThanOrEqual(20); // new cap respected
+            answerTask(container);
+        }
+    });
+
+    test('addition: a too-narrow interval cannot break the sum cap', async () => {
+        const { container } = render(<App />);
+        fireEvent.click(screen.getByRole('button', { name: /sabiranje/i }));
+
+        // Interval 6-10: two operands >= 6 with a sum <= 10 is impossible.
+        // The knowledge cap must win (operands may drop below 6) instead of
+        // looping forever or emitting an over-cap sum.
+        const minThumb = container.querySelectorAll('[role="slider"]')[0];
+        for (let i = 0; i < 5; i++) {
+            fireEvent.keyDown(minThumb, { key: 'ArrowRight' });
+        }
+        expect(screen.getByText(/interval brojeva: 6 - 10/i)).toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('button', { name: /klasična/i }));
+        await finishCountdown(container);
+        for (let task = 0; task < 10; task++) {
+            const { a, b } = parseProblem(container);
+            expect(a).toBeGreaterThanOrEqual(1);
+            expect(b).toBeGreaterThanOrEqual(1);
+            expect(a + b).toBeLessThanOrEqual(10); // cap holds
+            answerTask(container);
+        }
     });
 
     test('subtraction: non-negative results, operands within 1-10, no duplicates', async () => {

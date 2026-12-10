@@ -6,9 +6,13 @@ import AnswerAnimation from './AnswerAnimation';
 import { initSound, isMuted, setMuted } from './sound';
 
 // Slider bounds. Kept in one place so the Range props and the highlight
-// geometry below can never drift apart.
+// geometry below can never drift apart. The max doubles as the knowledge
+// cap: for +/- it bounds the RESULT (a child who has learned numbers up to
+// the max can answer every task), for ×/÷ it bounds the numbers appearing
+// in the task. It reaches 20 so sums beyond 10 stay available as the child
+// grows.
 const RANGE_MIN = 1;
-const RANGE_MAX = 10;
+const RANGE_MAX = 20;
 const RANGE_SPAN = RANGE_MAX - RANGE_MIN;
 
 const RECORDS_STORAGE_KEY = 'brza-matematika-records';
@@ -90,6 +94,12 @@ function TaskTypeSelector({ selectedOperations, onOperationChange, rangeValues, 
                     )}
                 />
             </div>
+
+            {selectedOperations['+'] && (
+                <p className="range-hint">
+                    Sabiranje: zbir ne prelazi {rangeValues[1]}
+                </p>
+            )}
         </div>
     );
 }
@@ -303,10 +313,20 @@ function MathTasks() {
 
         do {
             switch (randomOperation) {
-                case '+':
-                    operand1 = rand(minNumber, maxNumber);
-                    operand2 = rand(minNumber, maxNumber);
+                case '+': {
+                    // Sum-capped addition: the result never exceeds the interval
+                    // max — a child who has learned numbers up to the max can
+                    // always answer (no more 9 + 8 = 17 for a 1-10 interval).
+                    // If the interval is too narrow for two operands >= min
+                    // (2*min > max), the knowledge cap wins and smaller operands
+                    // are allowed — an easy sum beats an impossible task.
+                    const sumLo = 2 * minNumber <= maxNumber ? 2 * minNumber : 2;
+                    const sum = rand(sumLo, maxNumber);
+                    const opLo = sum - minNumber >= minNumber ? minNumber : 1;
+                    operand1 = rand(opLo, sum - opLo);
+                    operand2 = sum - operand1;
                     break;
+                }
                 case '-': {
                     // Both operands inside the selected interval; subtract the
                     // smaller from the larger so the result stays non-negative.

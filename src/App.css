@@ -521,6 +521,14 @@ button:not(:disabled):active {
   margin-top: 10px;
 }
 
+.range-hint {
+  width: 100%;
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 0.85rem;
+  color: #777;
+}
+
 .range-container {
   width: 100%;
   padding: 10px 0;
