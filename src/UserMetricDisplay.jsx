@@ -11,6 +11,7 @@ function UserMetricDisplay({ records }) {
     const bestTime = Math.min(...times);
     const averageTime = Math.round(times.reduce((sum, t) => sum + t, 0) / times.length);
     const totalMistakes = records.reduce((sum, record) => sum + record.incorrectAnswers.length, 0);
+    const bestStreak = Math.max(0, ...records.map(record => record.bestStreak || 0));
 
     return (
         <div className="user-metrics">
@@ -18,6 +19,7 @@ function UserMetricDisplay({ records }) {
             <p>
                 Testova: {records.length} | Najbolje vreme: {bestTime}s |
                 Prosečno vreme: {averageTime}s | Ukupno grešaka: {totalMistakes}
+                {bestStreak > 0 && ` | Najduži niz tačnih: ${bestStreak}`}
             </p>
 
             <h4>Poslednji testovi</h4>
