@@ -2,6 +2,81 @@ import React, { useState, useRef, useEffect } from 'react';
 import ReactConfetti from 'react-confetti';
 import { Range } from "react-range";
 
+const OPERATION_LABELS = {
+    '+': 'Sabiranje',
+    '-': 'Oduzimanje',
+    '*': 'Množenje',
+    '/': 'Deljenje',
+};
+
+// TaskTypeSelector and IncorrectAnswers must live OUTSIDE MathTasks: components
+// defined inside another component get a new function identity on every render,
+// so React unmounts and remounts the whole subtree on each state change. While
+// dragging the range slider on a touchscreen, every onChange re-render tears
+// down the DOM mid-gesture, which makes the slider lock up on Android Chrome.
+function TaskTypeSelector({ selectedOperations, onOperationChange, rangeValues, onRangeChange }) {
+    return (
+        <div className="task-type-selector">
+            {['+', '-', '*', '/'].map(op => (
+                <button
+                    key={op}
+                    className={`task-type-button ${selectedOperations[op] ? 'selected' : ''}`}
+                    onClick={() => onOperationChange(op)}
+                >
+                    {OPERATION_LABELS[op]}
+                </button>
+            ))}
+            <label className="range-label">
+                Interval brojeva: {rangeValues[0]} - {rangeValues[1]}
+            </label>
+
+            <div className="range-container">
+                <Range
+                    step={1}
+                    min={1}
+                    max={10}
+                    values={rangeValues}
+                    onChange={onRangeChange}
+                    renderTrack={({ props, children }) => (
+                        <div {...props} className="range-track">
+                            <div
+                                className="range-track-highlight"
+                                style={{
+                                    left: `${((rangeValues[0] - 1) / 9) * 100}%`,
+                                    width: `${((rangeValues[1] - rangeValues[0]) / 9) * 100}%`,
+                                }}
+                            />
+                            {children}
+                        </div>
+                    )}
+                    renderThumb={({ props, index }) => (
+                        <div {...props} className="range-thumb">
+                            {rangeValues[index]}
+                        </div>
+                    )}
+                />
+            </div>
+        </div>
+    );
+}
+
+function IncorrectAnswers({ incorrectAnswers, duration }) {
+    return (
+        <div>
+            {incorrectAnswers.length === 0 ? (
+                <p>Sjajno! Nema netačnih odgovora. 🎉</p>
+            ) : (
+                incorrectAnswers.map((item, index) => (
+                    <p key={index}>
+                        Zadatak: {item.problem}, tvoj odgovor: {item.userAnswer}, tačan odgovor: {item.correctAnswer}
+                    </p>
+                ))
+            )}
+            <p>Test je trajao: {duration} sekundi</p>
+        </div>
+    );
+}
+
 function MathTasks() {
     // State variables
     const [currentProblem, setCurrentProblem] = useState('');
@@ -16,12 +91,14 @@ function MathTasks() {
     const inputRef = useRef(null);
 
     const [startTime, setStartTime] = useState(null);
-    const [endTime, setEndTime] = useState(null);
     const [elapsedTime, setElapsedTime] = useState(null);
     const [taskCount, setTaskCount] = useState(0);
 
     const [incorrectAnswers, setIncorrectAnswers] = useState([]);
-    const [usedProblems, setUsedProblems] = useState(new Set()); // Track used problems
+    // Used problems are tracked in a ref (not state): generateProblem() must read
+    // the pool synchronously, and resetting it via setState would still leave a
+    // stale set visible to the very next generateProblem() call.
+    const usedProblemsRef = useRef(new Set());
 
     const [showConfetti, setShowConfetti] = useState(false);
 
@@ -39,10 +116,10 @@ function MathTasks() {
 
     const [userExamRecords, setExamRecords] = useState({});
 
-    const completeExam = () => {
+    const completeExam = (timeTaken, finalIncorrectAnswers) => {
         const newRecord = {
-            timeTaken: elapsedTime,
-            incorrectAnswers: incorrectAnswers,
+            timeTaken,
+            incorrectAnswers: finalIncorrectAnswers,
         };
 
         setExamRecords(prevRecords => ({
@@ -57,8 +134,10 @@ function MathTasks() {
             setFeedback('Izaberite jednu ili više operacija.');
             return;
         }
+        setFeedback(''); // Don't leak messages from the previous test into the new one
         setIsStarted(true);
         setTaskCount(0);
+        usedProblemsRef.current = new Set(); // Fresh problem pool for the new test
         setCurrentProblem(generateProblem());
         setStartTime(new Date()); // Record the start time
     };
@@ -86,8 +165,11 @@ function MathTasks() {
         let operand1 = 0;
         let operand2 = 0;
 
-        let minNumber = rangeValues[0]
-        let maxNumber = rangeValues[1]
+        let maxNumber = rangeValues[1];
+
+        let problemString;
+        let attempts = 0;
+        const MAX_ATTEMPTS = 1000; // Hard cap so the uniqueness retry loop can never run forever
 
         do {
             switch (randomOperation) {
@@ -110,10 +192,13 @@ function MathTasks() {
                 default:
                     break;
             }
-            var problemString = `${operand1} ${randomOperation} ${operand2}`;
-        } while (usedProblems.has(problemString)); // Ensure the problem is unique
+            problemString = `${operand1} ${randomOperation} ${operand2}`;
+            attempts++;
+        } while (usedProblemsRef.current.has(problemString) && attempts < MAX_ATTEMPTS);
+        // If the pool of unique problems is exhausted we fall through and allow
+        // a repeat instead of spinning forever (which froze the tab).
 
-        setUsedProblems(prev => new Set(prev).add(problemString)); // Add the problem to used problems
+        usedProblemsRef.current.add(problemString);
 
         setNum1(operand1);
         setNum2(operand2);
@@ -147,35 +232,46 @@ function MathTasks() {
                 break;
         }
 
-        if (parseInt(userAnswer) === correctAnswer) {
-        } else {
-            setFeedback(`Netačno. Tačan odgovor je ${correctAnswer}.`);
-            setIncorrectAnswers([...incorrectAnswers, {
+        // Compare with Number(), not parseInt(): validation above already uses
+        // isNaN() (Number semantics), and a number input accepts exponent
+        // notation — parseInt('1e2') is 1, so the answer '1e2' for 100 would be
+        // graded wrong.
+        const isCorrect = Number(userAnswer) === correctAnswer;
+
+        // Build the updated list here instead of after setIncorrectAnswers:
+        // completeExam() runs in this same event handler and would otherwise
+        // read the stale state and miss the final wrong answer in its record.
+        const updatedIncorrectAnswers = isCorrect
+            ? incorrectAnswers
+            : [...incorrectAnswers, {
                 problem: `${num1} ${operation} ${num2}`,
                 userAnswer,
                 correctAnswer
-            }]);
+            }];
+
+        if (!isCorrect) {
+            setFeedback(`Netačno. Tačan odgovor je ${correctAnswer}.`);
+            setIncorrectAnswers(updatedIncorrectAnswers);
         }
 
-        setCurrentProblem(generateProblem()); // Generate a new problem
+        if (taskCount < 9) {
+            setCurrentProblem(generateProblem()); // Generate a new problem
+        }
         setUserAnswer(''); // Reset answer input
 
         if (taskCount === 9) {
-            const endTime = new Date();
-            setEndTime(endTime);
-            calculateElapsedTime(startTime, endTime);
-            completeExam();
+            const elapsed = Math.floor((new Date() - startTime) / 1000);
+            setElapsedTime(elapsed);
+            completeExam(elapsed, updatedIncorrectAnswers);
         }
 
         setTaskCount(taskCount + 1);
     };
 
-    const calculateElapsedTime = (start, end) => {
-        const elapsed = Math.floor((end - start) / 1000); // Convert to seconds
-        setElapsedTime(elapsed);
-    };
-
-    const handleKeyPress = (event) => {
+    // Use keydown, not the deprecated keypress: Android Chrome's virtual
+    // keyboards often don't fire keypress for Enter, so the answer could not
+    // be submitted from the keyboard on mobile.
+    const handleKeyDown = (event) => {
         if (event.key === 'Enter') {
             submitAnswer();
         }
@@ -189,7 +285,7 @@ function MathTasks() {
     };
 
     useEffect(() => {
-        if (isStarted && taskCount < 10) {
+        if (isStarted && taskCount < 10 && inputRef.current) {
             inputRef.current.focus();
         }
     }, [isStarted, taskCount]);
@@ -208,73 +304,16 @@ function MathTasks() {
         }
     }, [taskCount]); // Runs when taskCount changes
 
-    const TaskTypeSelector = ({ selectedOperations, onOperationChange }) => (
-        <div className="task-type-selector">
-            {['+', '-', '*', '/'].map(op => (
-                <button
-                    key={op}
-                    className={`task-type-button ${selectedOperations[op] ? 'selected' : ''}`}
-                    onClick={() => onOperationChange(op)}
-                >
-                    {op === '+' ? 'Sabiranje' :
-                     op === '-' ? 'Oduzimanje' :
-                     op === '*' ? 'Množenje' : 'Deljenje'}
-                </button>
-            ))}
-            <label className="range-label">
-                Interval brojeva: {rangeValues[0]} - {rangeValues[1]}
-            </label>
-
-            <div className="range-container">
-                <Range
-                    step={1}
-                    min={1}
-                    max={10}
-                    values={rangeValues}
-                    onChange={setRangeValues}
-                    renderTrack={({ props, children }) => (
-                        <div {...props} className="range-track">
-                            <div
-                                className="range-track-highlight"
-                                style={{
-                                    left: `${((rangeValues[0] - 1) / 9) * 100}%`,
-                                    width: `${((rangeValues[1] - rangeValues[0]) / 9) * 100}%`,
-                                }}
-                            />
-                            {children}
-                        </div>
-                    )}
-                    renderThumb={({ props, index }) => (
-                        <div {...props} className="range-thumb">
-                            {rangeValues[index]}
-                        </div>
-                    )}
-                />
-            </div>
-        </div>
-    );
-
-    // Define the IncorrectAnswers component
-    const IncorrectAnswers = ({ incorrectAnswers, duration }) => (
-        <div>
-            {incorrectAnswers.length === 0 ? (
-                <p>Sjajno! Nema netačnih odgovora. 🎉</p>
-            ) : (
-                incorrectAnswers.map((item, index) => (
-                    <p key={index}>
-                        Zadatak: {item.problem}, tvoj odgovor: {item.userAnswer}, tačan odgovor: {item.correctAnswer}
-                    </p>
-                ))
-            )}
-            <p>Test je trajao: {duration} sekundi</p>
-        </div>
-    );
-
     return (
         <div className="math-tasks">
             <h1>Brza matematika</h1>
 
-            <TaskTypeSelector selectedOperations={selectedOperations} onOperationChange={handleOperationChange} />
+            <TaskTypeSelector
+                selectedOperations={selectedOperations}
+                onOperationChange={handleOperationChange}
+                rangeValues={rangeValues}
+                onRangeChange={setRangeValues}
+            />
 
             {isStarted ? (
                 <>
@@ -289,7 +328,7 @@ function MathTasks() {
                                 className="answer-input"
                                 value={userAnswer}
                                 onChange={handleInputChange}
-                                onKeyPress={handleKeyPress}
+                                onKeyDown={handleKeyDown}
                                 ref={inputRef}
                             />
                         </div>
@@ -313,7 +352,7 @@ function MathTasks() {
                         <div className="progress" style={{ width: `${(taskCount / 10) * 100}%` }}></div>
                     </div>
 
-                    {showConfetti && <ReactConfetti />}
+                    {showConfetti && <ReactConfetti recycle={false} />}
                 </>
             ) : (
                 <button onClick={startExercise}>Započni</button>
