@@ -448,9 +448,13 @@ function drawSmallFlower(x, y, k) {
 // ---------------- theme: 🎣 Ribolov ----------------
 
 // The lake surface sits higher than the generic ground line — the fish
-// needs room to swim.
+// need room to swim. Ten fish live in the river; each correct answer
+// hooks one and the fisherman pulls it out (the bucket fills, the river
+// empties); on a miss the fish ignore the bait.
 const waterY = () => Math.round(H * 0.62);
 const rodTip = () => ({ x: 90 + 40, y: waterY() - 62 });
+const bucketDeck = () => ({ x: 52, rimY: waterY() - 25 });
+const bucketHeld = () => ({ x: 90, rimY: waterY() - 80 });
 
 // A cast: the hook flies from the rod tip to the target on a solved
 // parabola (the same physics as the fly-by engine, launched from a fixed
@@ -511,13 +515,14 @@ function drawBoatAndFisher(t) {
     ctx.beginPath(); ctx.moveTo(bx - 2, wy - 26); ctx.lineTo(bx + 40, wy - 62); ctx.stroke();
 }
 
-function drawBigFish(x, y, t, struggle) {
+function drawFish(x, y, t, struggle, scale, flip) {
     const fast = struggle > 0;
     const wig = Math.sin(t * (fast ? 26 : 8)) * (fast ? 0.45 : 0.15);
     ctx.save();
     ctx.translate(x, y);
+    ctx.scale(scale * (flip ? -1 : 1), scale);
     ctx.rotate(wig * 0.15);
-    // body (facing the boat, i.e. left)
+    // body (faces left by default)
     ctx.fillStyle = '#ff8f00';
     ctx.beginPath(); ctx.ellipse(0, 0, 22, 11, 0, 0, TAU); ctx.fill();
     // tail
@@ -531,8 +536,7 @@ function drawBigFish(x, y, t, struggle) {
     ctx.fillStyle = '#ff6f00';
     ctx.beginPath(); ctx.moveTo(-2, -9); ctx.lineTo(6, -16); ctx.lineTo(8, -8); ctx.closePath(); ctx.fill();
     // scales hint
-    ctx.strokeStyle = 'rgba(255,224,178,0.7)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255,224,178,0.7)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.arc(-4, 0, 9, -0.9, 0.9); ctx.stroke();
     ctx.beginPath(); ctx.arc(5, 0, 9, -0.9, 0.9); ctx.stroke();
     // eye + mouth
@@ -545,29 +549,116 @@ function drawBigFish(x, y, t, struggle) {
     ctx.restore();
 }
 
-function drawFishingLine(t) {
-    const rod = rodTip();
-    if (S.goalDone || S.lifting) return; // drawn by the held-fish helper
-    if (S.hooked) {
-        // taut line from the rod tip to the fish's mouth
+// Ten fish, spread over the water; each wanders around its home spot.
+function makeFishes() {
+    return Array.from({ length: 10 }, (_, i) => {
+        const wy = waterY();
+        const homeX = 170 + (i * Math.max(120, W - 240)) / 9;
+        const homeY = wy + 16 + (i % 3) * 13;
+        return {
+            homeX, homeY,
+            phase: rand(0, TAU),
+            amp: rand(14, 30),
+            speed: rand(0.5, 1.1),
+            caught: false, inFlight: false, locked: false,
+            frozen: null, turnT: 0, turnFrom: 0, struggle: 0,
+        };
+    });
+}
+
+function fishPos(f, time) {
+    if (f.locked && f.frozen) return f.frozen;
+    const amp = f.turnT > 0 ? f.amp * 0.15 : f.amp; // holds still while ignoring bait
+    return {
+        x: f.homeX + Math.sin(time * f.speed + f.phase) * amp,
+        y: f.homeY + Math.cos(time * f.speed * 0.7 + f.phase) * amp * 0.5,
+    };
+}
+
+function aliveFishes() {
+    return S.fishes.filter((f) => !f.caught && !f.inFlight);
+}
+
+// The fish bites, then the fisherman reels it out of the water along an
+// arc and it lands in the bucket. The catch is committed when it lands.
+function reelIn(target, x, y) {
+    const start = { x, y };
+    const end = { x: bucketDeck().x, y: bucketDeck().rimY - 2 };
+    const ctrl = { x: (x + end.x) / 2, y: Math.min(start.y, end.y) - 55 };
+    target.inFlight = true;
+    const a = { t: 0, isDead: false, pos: { x, y } };
+    a.update = (dt) => {
+        a.t += dt;
+        const u = Math.min(1, Math.max(0, (a.t - 0.25) / 0.7)); // 0.25s bite pause
+        const iu = 1 - u;
+        a.pos.x = iu * iu * start.x + 2 * iu * u * ctrl.x + u * u * end.x;
+        a.pos.y = iu * iu * start.y + 2 * iu * u * ctrl.y + u * u * end.y;
+        if (u > 0 && u < 0.45 && Math.random() < 0.5) {
+            burst(a.pos.x, a.pos.y, ['#b3e5fc', '#e1f5fe'], 2, 60, true);
+        }
+        if (u >= 1) {
+            target.caught = true;
+            a.isDead = true;
+            burst(end.x, end.y + 6, ['#b3e5fc', '#4fc3f7'], 6, 60, true);
+            advanceHit();
+        }
+    };
+    a.draw = () => {
+        const rod = rodTip();
         ctx.strokeStyle = 'rgba(38,50,56,0.55)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(rod.x, rod.y);
-        ctx.quadraticCurveTo((rod.x + S.fishX - 20) / 2, (rod.y + S.fishY) / 2 + 10, S.fishX - 20, S.fishY);
+        ctx.lineTo(a.pos.x, a.pos.y);
         ctx.stroke();
-    } else {
-        // idle: a short line with a dangling hook, swinging gently
-        const sw = Math.sin(t * 2) * 3;
-        ctx.strokeStyle = 'rgba(38,50,56,0.55)';
-        ctx.lineWidth = 1;
+        drawFish(a.pos.x, a.pos.y, S.time, 1, 0.6, false);
+    };
+    actors.push(a);
+}
+
+function drawBucketWithCatch(x, rimY, count, spread) {
+    // fish tails poking out of the bucket — one per caught fish
+    for (let i = 0; i < count; i++) {
+        let tx, ty;
+        if (spread) {
+            // held high: tails fan around the rim
+            const ang = Math.PI + (i / 9) * Math.PI;
+            tx = x + Math.cos(ang) * 10;
+            ty = rimY + Math.sin(ang) * 5 - 3;
+        } else {
+            tx = x - 7 + (i % 3) * 6 + (i > 5 ? 2 : 0);
+            ty = rimY - 2 - (i % 2) * 2;
+        }
+        ctx.fillStyle = i % 2 ? '#ff8f00' : '#ff6f00';
         ctx.beginPath();
-        ctx.moveTo(rod.x, rod.y);
-        ctx.quadraticCurveTo(rod.x + 2, rod.y + 16, rod.x + sw, rod.y + 26);
-        ctx.stroke();
-        ctx.fillStyle = '#b0bec5';
-        ctx.beginPath(); ctx.arc(rod.x + sw, rod.y + 28, 2.5, 0, TAU); ctx.fill();
+        ctx.moveTo(tx, ty + 6);
+        ctx.lineTo(tx - 3.5, ty - 5);
+        ctx.lineTo(tx + 3.5, ty - 5);
+        ctx.closePath();
+        ctx.fill();
     }
+    // bucket
+    ctx.fillStyle = '#90a4ae';
+    ctx.beginPath();
+    ctx.moveTo(x - 12, rimY); ctx.lineTo(x + 12, rimY);
+    ctx.lineTo(x + 9, rimY + 15); ctx.lineTo(x - 9, rimY + 15);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#607d8b'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x - 12, rimY); ctx.lineTo(x + 12, rimY); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, rimY - 2, 9, Math.PI, 0); ctx.stroke();
+}
+
+function drawDanglingLine(t) {
+    const rod = rodTip();
+    const sw = Math.sin(t * 2) * 3;
+    ctx.strokeStyle = 'rgba(38,50,56,0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(rod.x, rod.y);
+    ctx.quadraticCurveTo(rod.x + 2, rod.y + 16, rod.x + sw, rod.y + 26);
+    ctx.stroke();
+    ctx.fillStyle = '#b0bec5';
+    ctx.beginPath(); ctx.arc(rod.x + sw, rod.y + 28, 2.5, 0, TAU); ctx.fill();
 }
 
 function drawBobber(b, t) {
@@ -579,28 +670,7 @@ function drawBobber(b, t) {
     ctx.beginPath(); ctx.arc(b.x, y - 1.5, 4, Math.PI, 0); ctx.fill();
 }
 
-function drawHeldFish(t) {
-    const rod = rodTip();
-    const x = S.holdX, y = S.holdY;
-    // line up to the held fish
-    ctx.strokeStyle = 'rgba(38,50,56,0.55)';
-    ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(rod.x, rod.y); ctx.lineTo(x, y); ctx.stroke();
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(-1.2 + Math.sin(t * 1.5) * 0.08);
-    drawBigFish(0, 0, t, 0);
-    ctx.restore();
-    // dripping water
-    ctx.fillStyle = 'rgba(79,195,247,0.8)';
-    for (let i = 0; i < 3; i++) {
-        const dy = ((t * 45 + i * 18) % 28);
-        ctx.globalAlpha = 1 - dy / 28;
-        ctx.beginPath(); ctx.arc(x - 6 + i * 7, y + 24 + dy, 2, 0, TAU); ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-}
-
+// ---------------- theme registry ----------------
 // ---------------- theme registry ----------------
 
 const themes = {};
@@ -876,38 +946,23 @@ themes.fire = {
 
 themes.fishing = {
     label: '🎣 Ribolov',
-    desc: '✅ Udica pogodi ribu — privuče je korak bliže čamcu · ❌ Bacak padne pored (plutka ostaje na vodi) · 🔁 Velika riba se približava čamcu iz zadatka u zadatak · 🎯 Riba je izvučena iz vode!',
+    desc: '✅ Riba zagrize udicu — ribič je izvuče iz vode i kofa se puni · ❌ Riba ignoriše mamac (plutka ostaje na vodi) · 🔁 U reci pliva 10 riba: svaki tačan odgovor jednu izvadi · 🎯 Puna kofa — sve ribe su ulovljene!',
     reset() {
-        S.bobbers = []; S.goalDone = false; S.hooked = false; S.lifting = false;
-        S.fishX = null; S.fishY = 0; S.struggle = 0; S.time = 0; S.castLock = false;
-        S.holdX = 0; S.holdY = 0;
+        S.bobbers = []; S.goalDone = false; S.lift = 0; S.time = 0;
+        S.fishes = makeFishes();
     },
     tick(dt) {
         S.time += dt;
-        S.struggle = Math.max(0, S.struggle - dt);
-        const wy = waterY();
-        const boatX = 90;
-        let target;
-        if (S.castLock) {
-            target = S.fishX; // frozen while the hook is in the air
-        } else if (S.hooked) {
-            // every hit reels the fish a step closer to the boat
-            const farX = Math.min(W * 0.72, W - 90);
-            target = boatX + 80 + (farX - boatX - 80) * (1 - Math.min(hits, 10) / 10);
-        } else {
-            target = Math.min(W * 0.72, W - 90) + Math.sin(S.time * 0.5) * 40;
-        }
-        if (S.fishX === null) S.fishX = target;
-        if (!S.goalDone && !S.lifting) S.fishX += (target - S.fishX) * Math.min(1, dt * 2.5);
-        S.fishY = wy + 10 + Math.sin(S.time * 2) * 3;
+        S.fishes.forEach((f) => {
+            f.turnT = Math.max(0, f.turnT - dt);
+            f.struggle = Math.max(0, f.struggle - dt);
+        });
     },
     backdrop(t) {
         const wy = waterY();
-        // sky
         const g = ctx.createLinearGradient(0, 0, 0, wy);
         g.addColorStop(0, '#81d4fa'); g.addColorStop(1, '#e1f5fe');
         ctx.fillStyle = g; ctx.fillRect(0, 0, W, wy);
-        // sun
         ctx.fillStyle = '#ffee58';
         ctx.beginPath(); ctx.arc(W - 70, 50, 16, 0, TAU); ctx.fill();
         ctx.strokeStyle = 'rgba(255,238,88,0.7)'; ctx.lineWidth = 2;
@@ -918,19 +973,15 @@ themes.fishing = {
             ctx.lineTo(W - 70 + Math.cos(a) * 26, 50 + Math.sin(a) * 26);
             ctx.stroke();
         }
-        // drifting clouds
         drawCloud((t * 10) % (W + 80) - 40, 40, 0.8);
-        // distant hills
         ctx.fillStyle = '#a5d6a7';
         ctx.beginPath(); ctx.ellipse(W * 0.25, wy + 4, 90, 26, 0, Math.PI, 0); ctx.fill();
         ctx.beginPath(); ctx.ellipse(W * 0.8, wy + 4, 110, 20, 0, Math.PI, 0); ctx.fill();
-        // water
         const w = ctx.createLinearGradient(0, wy, 0, H);
         w.addColorStop(0, '#4fc3f7'); w.addColorStop(1, '#0277bd');
         ctx.fillStyle = w; ctx.fillRect(0, wy, W, H - wy);
         ctx.strokeStyle = '#0288d1'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.moveTo(0, wy); ctx.lineTo(W, wy); ctx.stroke();
-        // waves
         ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
         for (let row = 0; row < 3; row++) {
             ctx.beginPath();
@@ -943,45 +994,89 @@ themes.fishing = {
     drawState(t) {
         drawBoatAndFisher(t);
         S.bobbers.forEach((b) => drawBobber(b, t));
-        if (S.goalDone || S.lifting) {
-            drawHeldFish(t);
-        } else {
-            drawFishingLine(t);
-            drawBigFish(S.fishX, S.fishY, t, S.struggle);
-            // bubbles rising near the fish
+        // the fish still in the river
+        aliveFishes().forEach((f) => {
+            const p = fishPos(f, S.time);
+            // while ignoring the bait, the fish holds still and faces away from it
+            const flip = f.turnT > 0 ? f.turnFrom < p.x : false;
+            drawFish(p.x, p.y, S.time, f.struggle, 0.6, flip);
+        });
+        // bubbles from the nearest fish
+        if (S.fishes.length) {
             ctx.fillStyle = 'rgba(255,255,255,0.55)';
             for (let i = 0; i < 3; i++) {
                 const phase = (t * 12 + i * 9) % 26;
                 ctx.globalAlpha = 1 - phase / 26;
+                const f = S.fishes[i % S.fishes.length];
+                const p = fishPos(f, S.time);
                 ctx.beginPath();
-                ctx.arc(S.fishX + 24 + i * 7, S.fishY + 10 - phase, 1.5 + (i % 2), 0, TAU);
+                ctx.arc(p.x + 24 + i * 7, p.y + 10 - phase, 1.5 + (i % 2), 0, TAU);
                 ctx.fill();
             }
             ctx.globalAlpha = 1;
         }
+        if (S.goalDone) {
+            // the triumphant hold-up: arm, full bucket, drips
+            const bp = bucketHeld();
+            const y = bp.rimY + Math.sin(t * 1.5) * 3;
+            ctx.strokeStyle = '#546e7a'; ctx.lineWidth = 5;
+            ctx.beginPath(); ctx.moveTo(84, waterY() - 24); ctx.lineTo(bp.x - 8, y + 18); ctx.stroke();
+            drawBucketWithCatch(bp.x, y, 10, true);
+            ctx.fillStyle = 'rgba(79,195,247,0.8)';
+            for (let i = 0; i < 3; i++) {
+                const dy = ((t * 45 + i * 18) % 28);
+                ctx.globalAlpha = 1 - dy / 28;
+                ctx.beginPath(); ctx.arc(bp.x - 6 + i * 7, y + 16 + dy, 2, 0, TAU); ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+            drawDanglingLine(t);
+            return;
+        }
+        // the bucket on the deck (rises during the finale hoist)
+        const lift = S.lift;
+        const bx = bucketDeck().x + (bucketHeld().x - bucketDeck().x) * lift;
+        const rimY = bucketDeck().rimY + (bucketHeld().rimY - bucketDeck().rimY) * lift;
+        drawBucketWithCatch(bx, rimY, Math.min(hits, 10), lift > 0);
+        drawDanglingLine(t);
     },
     playHit() {
-        S.castLock = true;
+        const alive = aliveFishes();
+        if (alive.length === 0) return;
+        // pick a fish, freeze it while the cast is in the air
+        const target = alive[Math.floor(Math.random() * alive.length)];
+        target.locked = true;
+        target.frozen = fishPos(target, S.time);
         cast({
-            targetX: S.fishX, targetY: S.fishY,
+            targetX: target.frozen.x, targetY: target.frozen.y,
             onImpact: (x, y) => {
-                burst(x, y, ['#b3e5fc', '#e1f5fe', '#4fc3f7'], 14, 130, true);
-                S.struggle = 1;
-                S.hooked = true;
+                // the fish bites: a short struggle at the hook...
+                target.struggle = 1;
+                burst(x, y, ['#b3e5fc', '#e1f5fe', '#4fc3f7'], 12, 120, true);
                 busy = false;
-                advanceHit();
+                // ...then the fisherman pulls it out
+                reelIn(target, x, y);
             },
         });
     },
     playMiss() {
-        S.castLock = true;
+        const alive = aliveFishes();
+        const ref = alive.length ? alive[Math.floor(Math.random() * alive.length)] : null;
+        const p = ref ? fishPos(ref, S.time) : { x: W * 0.6, y: waterY() + 20 };
         cast({
-            targetX: S.fishX, targetY: S.fishY,
-            miss: (Math.random() < 0.5 ? -1 : 1) * rand(55, 100),
+            targetX: p.x, targetY: p.y,
+            miss: (Math.random() < 0.5 ? -1 : 1) * rand(50, 90),
             onImpact: (x, y) => {
                 burst(x, y, ['#b3e5fc', '#4fc3f7'], 12, 110, true);
                 S.bobbers.push({ x });
-                S.struggle = 0.5; // an annoyed tail flick
+                // the nearest fish turns away — it ignores the bait
+                const nearest = aliveFishes().reduce((best, f) => {
+                    const fp = fishPos(f, S.time);
+                    return !best || Math.abs(fp.x - x) < Math.abs(best.d) ? { f, d: fp.x - x } : best;
+                }, null);
+                if (nearest) {
+                    nearest.f.turnT = 1.6;
+                    nearest.f.turnFrom = x;
+                }
                 busy = false;
             },
         });
@@ -990,27 +1085,21 @@ themes.fishing = {
         const a = { t: 0, isDead: false };
         a.update = (dt) => {
             a.t += dt;
-            if (a.t < 0.8) {
-                // last struggle at the boat
-                S.struggle = 1;
+            if (a.t < 0.5) {
+                shake = Math.max(shake, 2);
                 if (Math.random() < 0.5) {
-                    burst(S.fishX + rand(-15, 15), waterY() + rand(0, 6), ['#e1f5fe', '#4fc3f7'], 6, 90, true);
+                    burst(52 + rand(-8, 8), waterY() - 20, ['#e1f5fe', '#4fc3f7'], 4, 70, true);
                 }
-            } else if (a.t < 1.6) {
-                // hoist: the fish arcs out of the water toward above the fisherman
-                S.lifting = true;
-                const u = (a.t - 0.8) / 0.8;
-                S.holdX = S.fishX + (90 - S.fishX) * u;
-                S.holdY = S.fishY + (waterY() - 88 - S.fishY) * u - Math.sin(u * Math.PI) * 30;
-                if (Math.random() < 0.6) {
-                    burst(S.holdX + rand(-8, 8), S.holdY + rand(0, 10), ['#b3e5fc', '#4fc3f7'], 3, 60, true);
+            } else if (a.t < 1.3) {
+                S.lift = (a.t - 0.5) / 0.8;
+                if (Math.random() < 0.4) {
+                    burst(90 + rand(-10, 10), waterY() - 60 - S.lift * 15, ['#fff59d'], 2, 50, true);
                 }
             } else {
                 S.goalDone = true;
-                S.holdX = 90;
-                S.holdY = waterY() - 88;
+                S.lift = 1;
                 a.isDead = true;
-                S.goalMsg = 'Riba je ulovljena! 🎣';
+                S.goalMsg = 'Sve ribe su ulovljene! 🎣';
                 updateStatus();
             }
         };

@@ -50,31 +50,34 @@ this architecture, so porting a chosen theme into the app is mechanical.
 | "Not quite" | Tvrđava je preživela | Raketa nije spremna | Požar nije ugašen | Cvet nije procvetao |
 | Mood | destruction (current) | construction | rescue | growth — best for the youngest |
 
-### 🎣 Ribolov (Upeci veliku ribu) — proposed addition
+### 🎣 Ribolov (10 riba u reci) — proposed addition (v2)
 
 The fishing theme inverts the shared skeleton: instead of an aerial drop,
 the payload is a **cast** — the same solved-parabola physics launched from a
-fixed point (the rod tip) instead of a moving vehicle. "Miss mirrors the
-error" maps naturally onto cast accuracy.
+fixed point (the rod tip). "Miss mirrors the error" maps naturally onto
+cast accuracy.
 
-- **Scene**: a lake, a rowboat with the fisherman on the left, and THE BIG
-  FISH patrolling near the center — the fish itself is the progress object
-- **✅ Correct**: the cast lands on the fish → splash, hooked, and it is
-  reeled one step closer to the boat
+- **Scene**: a lake, a rowboat with the fisherman on the left, and **10
+  fish** swimming in the river, each wandering around its home spot
+- **✅ Correct**: the cast lands on a fish → it **bites** (a short struggle
+  at the hook) → the fisherman **reels it out of the water** in a spray
+  arc → it lands in the **bucket** on the boat
 - **❌ Incorrect**: the cast lands short/long of the fish (mirroring the
-  error) → the red-white **bobber stays floating** on the water (the
-  persistent scar); the fish flicks its tail, annoyed
-- **🔁 Progress**: the fish is visibly dragged closer to the boat hit by
-  hit; the line shortens and the struggle grows — kids can watch the catch
-  coming
-- **🎯 Goal (10/10)**: the fish fights at the boat, then the fisherman
-  hoists it out of the water in a spray arc and holds it up — "Riba je
-  ulovljena! 🎣"; imperfect tests end with "Riba je pobegla… 🐟"
+  error) → the red-white **bobber stays floating** on the water, and the
+  nearest fish **turns away and ignores the bait** (holds still, facing
+  away from it)
+- **🔁 Progress**: the river visibly empties and the bucket fills — one
+  fish tail pokes out of the bucket per catch; kids can count the fish
+  left in the river
+- **🎯 Goal (10/10)**: the bucket is full — the fisherman **hoists it
+  overhead**, tails fanned out, water dripping — "Sve ribe su ulovljene!
+  🎣"; imperfect tests end with "Ribe su i dalje u reci… 🐟"
 - **Sounds**: reuses existing ones — whoosh (cast), splash (landing),
   click (reel tug), success chime (finale); nothing new needed
-- **Integration**: the theme implements its own beat actor (the cast)
-instead of the shared fly-by — the createScene API already supports this;
-porting is mechanical
+- **Integration notes**: the catch commits when the fish lands in the
+  bucket (scene.hits advances at the end of the beat); the theme implements
+  its own beat actors (cast + reel) instead of the shared fly-by — the
+  createScene API already supports this; porting is mechanical
 
 ## Integration sketch (when approved)
 
