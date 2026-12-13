@@ -504,6 +504,30 @@ function rocketParts(scene) {
     ];
 }
 
+// A missed part doesn't shatter — it falls onto its side beside the pad
+// (pivoting over like a tipped box) and stays there as a reminder of the
+// mistake, like the craters/bobbers/weeds of the other themes.
+function tipFallenCrate(scene, x, dir) {
+    const a = { t: 0, isDead: false };
+    a.update = (dt) => {
+        a.t += dt;
+        if (a.t >= 0.4) {
+            scene.S.fallen.push({ x, rot: (dir * Math.PI) / 2 });
+            a.isDead = true;
+        }
+    };
+    a.draw = () => {
+        const u = Math.min(1, a.t / 0.4);
+        const { ctx } = scene;
+        ctx.save();
+        ctx.translate(x, scene.groundY - 2);
+        ctx.rotate(((dir * Math.PI) / 2) * easeOutBack(u));
+        drawCrate(ctx, 0, -6);
+        ctx.restore();
+    };
+    scene.actors.push(a);
+}
+
 // ====================================================================
 // Theme: extinguish the fire
 // ====================================================================
@@ -1055,6 +1079,7 @@ export const THEMES = {
         reset(scene) {
             scene.S.goalDone = false;
             scene.S.launching = false;
+            scene.S.fallen = [];
             scene.S.stars = makeStars(scene);
         },
 
@@ -1082,6 +1107,14 @@ export const THEMES = {
 
         drawState(scene) {
             const { ctx } = scene;
+            // parts that missed: fallen onto their sides beside the pad
+            scene.S.fallen.forEach((f) => {
+                ctx.save();
+                ctx.translate(f.x, scene.groundY - 2);
+                ctx.rotate(f.rot);
+                drawCrate(ctx, 0, -6);
+                ctx.restore();
+            });
             if (scene.S.goalDone) {
                 ctx.fillStyle = '#4caf50';
                 ctx.beginPath();
@@ -1131,7 +1164,10 @@ export const THEMES = {
                 drawPayload: (x, y) => drawCrate(scene.ctx, x, y),
                 onImpact: (x, y) => {
                     playDud();
-                    scene.burst(x, y, ['#8d6e63', '#a1887f', '#d7ccc8'], 16, 130, true);
+                    // a soft dust puff where it lands
+                    scene.burst(x, y, ['#d7ccc8', '#bcaaa4'], 6, 70, true);
+                    // the part just falls onto its side beside the pad and stays
+                    tipFallenCrate(scene, x, x < scene.CX ? -1 : 1);
                 },
             });
         },

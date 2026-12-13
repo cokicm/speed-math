@@ -68,6 +68,30 @@ Object.values(THEMES).forEach((theme) => {
     });
 });
 
+describe('theme: rocket (specifics)', () => {
+    test('a wrong answer drops the part, which falls onto its side beside the pad and stays', () => {
+        const scene = createScene({ ctx, width: 640, height: 300 });
+        scene.setTheme(THEMES.rocket);
+
+        scene.playEvent({ correct: false, diff: 3, preDamage: 0 });
+        stepScene(scene, 6);
+        expect(scene.hits).toBe(0);
+        expect(scene.S.fallen.length).toBe(1);
+        const f = scene.S.fallen[0];
+        // lying on its side (rotated ±90°)...
+        expect(Math.abs(Math.abs(f.rot) - Math.PI / 2)).toBeLessThan(0.01);
+        // ...beside the pad, not under the rocket
+        expect(Math.abs(f.x - scene.CX)).toBeGreaterThanOrEqual(45);
+        expect(scene.idle()).toBe(true);
+
+        // a second miss adds a second fallen part
+        scene.playEvent({ correct: false, diff: -3, preDamage: 0 });
+        stepScene(scene, 6);
+        expect(scene.S.fallen.length).toBe(2);
+        expect(scene.hits).toBe(0);
+    });
+});
+
 describe('theme: fishing (specifics)', () => {
     test('the rod is busy during a cast+reel and free afterwards (no double line)', () => {
         const scene = createScene({ ctx, width: 640, height: 300 });

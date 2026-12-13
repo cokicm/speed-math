@@ -340,6 +340,29 @@ function rocketParts() {
     ];
 }
 
+// A missed part doesn't shatter — it falls onto its side beside the pad
+// (pivoting over like a tipped box) and stays there as a reminder of the
+// mistake, like the craters/bobbers/weeds of the other themes.
+function tipFallenCrate(x, dir) {
+    const a = { t: 0, isDead: false };
+    a.update = (dt) => {
+        a.t += dt;
+        if (a.t >= 0.4) {
+            S.fallen.push({ x, rot: (dir * Math.PI) / 2 });
+            a.isDead = true;
+        }
+    };
+    a.draw = () => {
+        const u = Math.min(1, a.t / 0.4);
+        ctx.save();
+        ctx.translate(x, groundY - 2);
+        ctx.rotate((dir * Math.PI / 2) * easeOutBack(u));
+        drawCrate(0, -6);
+        ctx.restore();
+    };
+    actors.push(a);
+}
+
 // ---------------- theme: 🧑‍🚒 Gasimo požar ----------------
 
 const flameSpots = [
@@ -750,8 +773,8 @@ themes.space = {
 
 themes.rocket = {
     label: '🛠️ Gradimo raketu',
-    desc: '✅ Dron donosi deo rakete koji se ugrađuje · ❌ Deo pada pored rampe i razbija se · 🔁 Raketa raste iz zadatka u zadatak (10 delova) · 🎯 Raketa poleti!',
-    reset() { S.goalDone = false; S.launching = false; },
+    desc: '✅ Dron donosi deo rakete koji se ugrađuje · ❌ Deo padne pored rakete — prevrne se na bok i tamo ostane · 🔁 Raketa raste iz zadatka u zadatak (10 delova) · 🎯 Raketa poleti!',
+    reset() { S.goalDone = false; S.launching = false; S.fallen = []; },
     backdrop(t) {
         const g = ctx.createLinearGradient(0, 0, 0, H);
         g.addColorStop(0, '#0d1b4b'); g.addColorStop(0.7, '#7e57c2'); g.addColorStop(1, '#ffcc80');
@@ -770,6 +793,14 @@ themes.rocket = {
         ctx.fillRect(CX + 24, groundY + 6, 6, H - groundY - 6);
     },
     drawState() {
+        // parts that missed: fallen onto their sides beside the pad
+        (S.fallen || []).forEach((f) => {
+            ctx.save();
+            ctx.translate(f.x, groundY - 2);
+            ctx.rotate(f.rot);
+            drawCrate(0, -6);
+            ctx.restore();
+        });
         if (S.goalDone) {
             ctx.fillStyle = '#4caf50';
             ctx.beginPath();
@@ -807,7 +838,9 @@ themes.rocket = {
             targetY: groundY - 3,
             drawFlyer: drawDrone, drawPayload: drawCrate,
             onImpact: (x) => {
-                burst(x, groundY - 3, ['#8d6e63', '#a1887f', '#d7ccc8'], 16, 130, true);
+                // a soft dust puff, then the part just falls onto its side
+                burst(x, groundY - 3, ['#d7ccc8', '#bcaaa4'], 6, 70, true);
+                tipFallenCrate(x, x < CX ? -1 : 1);
             },
         });
     },

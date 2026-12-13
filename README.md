@@ -14,7 +14,8 @@ Prijavite grešku: mita.cokic@gmail.com
   - 🚀 **Svemirski napad** — brod/avion/zmaj bombarduje tvrđavu (pukotine na 3,
     kule padaju na 5/7/9, deseti pogodak = rušenje tvrđave)
   - 🛠️ **Gradimo raketu** — dron donosi delove rakete; tačan odgovor = deo se
-    ugrađuje, 10/10 = raketa poleteta
+    ugrađuje, netačan = deo padne pored i prevrne se na bok (tamo i ostane),
+    10/10 = raketa poleteta
   - 🧑‍🚒 **Gasimo požar** — kanader gasi plamen po plamen; 10/10 = kuća spašena
     (duga!)
   - 🌱 **Baštovan** — oblak zaliva biljku koja raste; 10/10 = cvet procveta
