@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Brza Matematika — predlog animacija</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #eceff1; color: #263238; padding: 16px; }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  h1 { font-size: 1.25rem; margin: 0 0 4px; }
+  .lead { font-size: 0.95rem; line-height: 1.5; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+  .tabs button { flex: 1 1 45%; min-height: 48px; border: 2px solid #4caf50; border-radius: 10px; background: #fff; font-size: 1rem; cursor: pointer; touch-action: manipulation; }
+  .tabs button.on { background: #4caf50; color: #fff; }
+  canvas { display: block; width: 100%; height: 300px; background: #1a237e; border-radius: 12px; }
+  #status { font-weight: bold; margin: 10px 0; font-size: 1.05rem; min-height: 1.4em; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 14px; }
+  .controls button { flex: 1 1 45%; min-height: 48px; border: none; border-radius: 10px; font-size: 1rem; cursor: pointer; color: #fff; touch-action: manipulation; }
+  #btnHit { background: #4caf50; }
+  #btnMiss { background: #f44336; }
+  #btnGoal { background: #ff9800; }
+  #btnReset { background: #607d8b; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  #info { background: #fff; border-radius: 12px; padding: 12px 16px; line-height: 1.6; font-size: 0.95rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🎮 Predlog animacija — Brza Matematika</h1>
+  <p class="lead">Svaki test bi slučajno izabrao jednu temu. Svaka tema ima istu strukturu:
+     <b>✅ tačan</b> · <b>❌ netačan</b> · <b>🔁 napredak</b> (raste sa brojem tačnih) · <b>🎯 cilj</b> (10/10).
+     Pritisni ✅ više puta da vidiš kako scena napreduje.</p>
+  <nav class="tabs" id="tabs"></nav>
+  <canvas id="scene"></canvas>
+  <div id="status">Pogodci: 0 / 10</div>
+  <div class="controls">
+    <button id="btnHit">✅ Tačan odgovor</button>
+    <button id="btnMiss">❌ Netačan odgovor</button>
+    <button id="btnGoal">🎯 Cilj (10/10)</button>
+    <button id="btnReset">↺ Od početka</button>
+  </div>
+  <div id="info"></div>
+</div>
+
+<script>
+'use strict';
+
+/* =====================================================================
+ * Demo page for the proposed animation themes.
+ * Mirrors the architecture the app would use: one shared fly-by engine
+ * (solved-parabola release, same as AnswerAnimation) + a theme object per
+ * proposal (backdrop / cumulative state / hit / miss / goal beats).
+ * ===================================================================== */
+
+const cv = document.getElementById('scene');
+const ctx = cv.getContext('2d');
+const TAU = Math.PI * 2;
+const rand = (lo, hi) => lo + Math.random() * (hi - lo);
+const easeOutBack = (u) => {
+    const c1 = 1.70158, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+};
+
+let W = 0, H = 0, groundY = 0, CX = 0;
+function resize() {
+    const r = cv.getBoundingClientRect();
+    W = Math.max(280, Math.floor(r.width));
+    H = Math.max(220, Math.floor(r.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = W * dpr;
+    cv.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    groundY = H - 24;
+    CX = W / 2;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ---------------- shared engine ----------------
+let actors = [];
+let particles = [];
+let shake = 0;
+let busy = false;   // one beat at a time
+let hits = 0;
+let popT = 1;      // 0→1 pop timer for the newest scene element
+const S = {};       // per-theme transient state
+
+function spawn(p) {
+    particles.push(Object.assign({ vx: 0, vy: 0, g: 300, r: 3, max: 0.7, color: '#fff', life: 0 }, p));
+}
+
+function burst(x, y, colors, n, speed, up) {
+    for (let i = 0; i < n; i++) {
+        const a = up ? rand(-Math.PI, 0) : rand(0, TAU);
+        const sp = rand(speed * 0.3, speed);
+        spawn({
+            x, y,
+            vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - (up ? 0 : 40),
+            color: colors[i % colors.length],
+            r: rand(1.5, 3.5), max: rand(0.35, 0.85),
+        });
+    }
+}
+
+/* A vehicle crosses the sky carrying a payload and releases it so the
+   payload's parabola ends exactly on the target (release point solved from
+   real physics — same as the app's AnswerAnimation). `miss` shifts the
+   target sideways for the incorrect-answer beat. */
+function flyby(o) {
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const vx = dir * (o.speed || 210);
+    const hintY = o.y || 55;
+    // Altitude is capped so the solved release point stays inside the scene
+    // (same aim-safety rule as the app — otherwise a hit would visibly miss
+    // on narrow canvases).
+    const tSafe = (W / 2 - 14) / Math.abs(vx);
+    const maxDy = 0.5 * 430 * tSafe * tSafe;
+    const y = Math.max(16, Math.max(hintY, o.targetY - maxDy));
+    const tFall = Math.sqrt(2 * Math.max(o.targetY - y, 4) / 430);
+    let releaseX = o.targetX + (o.miss || 0) - vx * tFall;
+    releaseX = Math.max(14, Math.min(W - 14, releaseX));
+
+    const flyer = { x: dir > 0 ? -40 : W + 40, isDead: false };
+    flyer.update = (dt) => {
+        flyer.x += vx * dt;
+        if (flyer.x < -70 || flyer.x > W + 70) flyer.isDead = true;
+    };
+    flyer.draw = (t) => o.drawFlyer(flyer.x, y, dir, t);
+    actors.push(flyer);
+
+    const payload = { x: flyer.x, y, vy: 0, dropped: false, isDead: false };
+    payload.update = (dt) => {
+        if (!payload.dropped) {
+            payload.x = flyer.x;
+            if (flyer.isDead || (dir > 0 && flyer.x >= releaseX) || (dir < 0 && flyer.x <= releaseX)) {
+                payload.dropped = true;
+            }
+            return;
+        }
+        payload.vy += 430 * dt;
+        payload.x += vx * dt;
+        payload.y += payload.vy * dt;
+        if (o.trail && Math.random() < 0.5) {
+            spawn({ x: payload.x, y: payload.y, vy: 10, g: 60, r: 2, color: o.trail, max: 0.35 });
+        }
+        if (payload.y >= o.targetY) {
+            payload.isDead = true;
+            o.onImpact(payload.x, o.targetY);
+            busy = false;
+        }
+    };
+    payload.draw = () => o.drawPayload(payload.x, payload.dropped ? payload.y : y + 16);
+    actors.push(payload);
+}
+
+function advanceHit() {
+    hits = Math.min(10, hits + 1);
+    popT = 0;
+    updateStatus();
+    if (hits === 10) {
+        // let the impact settle, then play the finale
+        const a = { t: 0, isDead: false, update(dt) { this.t += dt; if (this.t > 0.45) { theme.playGoal(); this.isDead = true; } }, draw() {} };
+        actors.push(a);
+    }
+}
+
+let last = null;
+function loop(ts) {
+    const t = ts / 1000;
+    const dt = Math.min((last === null ? 0 : ts - last) / 1000, 0.034);
+    last = ts;
+    popT = Math.min(1, popT + dt * 2.5);
+    if (theme.tick) theme.tick(dt);
+    actors.forEach((a) => a.update(dt, t));
+    actors = actors.filter((a) => !a.isDead);
+    particles.forEach((p) => { p.life += dt; p.vy += p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; });
+    particles = particles.filter((p) => p.life < p.max);
+    shake = Math.max(0, shake - dt * 10);
+
+    ctx.save();
+    if (shake > 0) ctx.translate(Math.sin(ts * 0.1) * shake, 0);
+    theme.backdrop(t);
+    theme.drawState(t);
+    actors.forEach((a) => a.draw(t));
+    particles.forEach((p) => {
+        ctx.globalAlpha = Math.max(0, 1 - p.life / p.max);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, TAU);
+        ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ---------------- shared vehicles & payloads ----------------
+
+function drawShip(x, y, dir) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1);
+    const flame = 8 + Math.random() * 5;
+    ctx.fillStyle = 'rgba(255,152,0,0.9)';
+    ctx.beginPath(); ctx.moveTo(-13, -2); ctx.lineTo(-13 - flame, 0); ctx.lineTo(-13, 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#cfd8dc'; ctx.strokeStyle = '#546e7a'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(18, 0); ctx.quadraticCurveTo(6, -6, -9, -6); ctx.lineTo(-13, -3);
+    ctx.lineTo(-13, 3); ctx.lineTo(-9, 6); ctx.quadraticCurveTo(6, 6, 18, 0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#4dd0e1';
+    ctx.beginPath(); ctx.arc(2, -6, 4, Math.PI, 0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#78909c';
+    ctx.beginPath(); ctx.moveTo(-9, -6); ctx.lineTo(-15, -11); ctx.lineTo(-12, -3); ctx.closePath(); ctx.fill();
+    ctx.restore();
+}
+
+function drawBomb(x, y) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = '#37474f';
+    ctx.beginPath(); ctx.ellipse(0, 0, 6, 3.5, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#78909c';
+    ctx.beginPath(); ctx.moveTo(-5, 0); ctx.lineTo(-9, -4); ctx.lineTo(-9, 4); ctx.closePath(); ctx.fill();
+    ctx.restore();
+}
+
+function drawDrone(x, y, dir, t) {
+    ctx.save(); ctx.translate(x, y);
+    const r = Math.sin(t * 60) * 6;
+    ctx.strokeStyle = 'rgba(207,216,220,0.8)'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-16 + r, -6); ctx.lineTo(-16 - r, -6);
+    ctx.moveTo(16 + r, -6); ctx.lineTo(16 - r, -6);
+    ctx.stroke();
+    ctx.strokeStyle = '#90a4ae'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(-8, -3); ctx.lineTo(8, -3); ctx.stroke();
+    ctx.fillStyle = '#546e7a'; ctx.fillRect(-9, -4, 18, 9);
+    ctx.fillStyle = '#ffca28'; ctx.fillRect(-2, 5, 4, 2);
+    ctx.restore();
+}
+
+function drawCrate(x, y) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = '#8d6e63'; ctx.fillRect(-8, -6, 16, 12);
+    ctx.strokeStyle = '#5d4037'; ctx.lineWidth = 1.5;
+    ctx.strokeRect(-8, -6, 16, 12);
+    ctx.beginPath(); ctx.moveTo(-8, -6); ctx.lineTo(8, 6); ctx.moveTo(8, -6); ctx.lineTo(-8, 6); ctx.stroke();
+    ctx.restore();
+}
+
+function drawPlane(x, y, dir) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1);
+    ctx.fillStyle = '#eceff1';
+    ctx.beginPath(); ctx.moveTo(22, 0); ctx.quadraticCurveTo(8, -5, -12, -4); ctx.lineTo(-12, 4); ctx.quadraticCurveTo(8, 5, 22, 0); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ef5350';
+    ctx.beginPath(); ctx.moveTo(-12, -4); ctx.lineTo(-18, -13); ctx.lineTo(-15, -2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#b0bec5';
+    ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(-8, 10); ctx.lineTo(-12, 10); ctx.lineTo(-3, 0); ctx.closePath(); ctx.fill();
+    ctx.restore();
+}
+
+function drawWaterBlob(x, y) {
+    ctx.fillStyle = '#4fc3f7';
+    ctx.beginPath(); ctx.ellipse(x, y, 5, 7, 0, 0, TAU); ctx.fill();
+}
+
+function drawCloud(x, y, scale) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    [[-13, 0, 9], [0, -5, 12], [13, 0, 9]].forEach(([dx, dy, r]) => {
+        ctx.beginPath(); ctx.arc(dx, dy, r, 0, TAU); ctx.fill();
+    });
+    ctx.restore();
+}
+
+// ---------------- theme: 🚀 Svemirski napad (existing) ----------------
+
+function drawFortress(t) {
+    const wallTop = groundY - 40;
+    ctx.fillStyle = '#b0bec5'; ctx.strokeStyle = '#546e7a'; ctx.lineWidth = 2;
+    ctx.fillRect(CX - 40, wallTop, 80, 40);
+    ctx.strokeRect(CX - 40, wallTop, 80, 40);
+    if (hits >= 3) {
+        ctx.strokeStyle = '#455a64'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(CX - 20, wallTop); ctx.lineTo(CX - 15, wallTop + 14); ctx.lineTo(CX - 20, wallTop + 28); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(CX + 18, wallTop + 4); ctx.lineTo(CX + 14, wallTop + 18); ctx.stroke();
+    }
+    ctx.fillStyle = '#37474f'; ctx.fillRect(CX - 8, groundY - 18, 16, 18);
+    const tower = (x, broken, flag) => {
+        if (broken) {
+            ctx.fillStyle = '#90a4ae';
+            ctx.fillRect(x, wallTop - 8, 14, 8);
+            ctx.fillRect(x + 2, wallTop - 12, 4, 4);
+        } else {
+            ctx.fillStyle = '#90a4ae';
+            ctx.fillRect(x, wallTop - 18, 14, 18);
+            for (let i = 0; i < 3; i++) ctx.fillRect(x + i * 5 + 0.5, wallTop - 23, 4, 5);
+            if (flag) {
+                ctx.strokeStyle = '#cfd8dc'; ctx.lineWidth = 1.5;
+                ctx.beginPath(); ctx.moveTo(x + 7, wallTop - 23); ctx.lineTo(x + 7, wallTop - 36); ctx.stroke();
+                ctx.fillStyle = '#ef5350';
+                ctx.beginPath();
+                ctx.moveTo(x + 7, wallTop - 36);
+                ctx.lineTo(x + 17 + Math.sin(t * 5) * 2, wallTop - 32);
+                ctx.lineTo(x + 7, wallTop - 28);
+                ctx.closePath(); ctx.fill();
+            }
+        }
+    };
+    tower(CX - 36, hits >= 5, false);
+    tower(CX + 22, hits >= 7, false);
+    tower(CX - 7, hits >= 9, true);
+}
+
+function drawRubble() {
+    ctx.fillStyle = '#90a4ae';
+    ctx.fillRect(CX - 34, groundY - 8, 26, 8);
+    ctx.fillRect(CX - 12, groundY - 13, 26, 13);
+    ctx.fillRect(CX + 12, groundY - 7, 22, 7);
+    ctx.fillStyle = '#78909c';
+    ctx.fillRect(CX - 24, groundY - 12, 10, 5);
+    ctx.fillRect(CX + 2, groundY - 18, 12, 6);
+}
+
+// ---------------- theme: 🛠️ Gradimo raketu ----------------
+
+function rocketParts() {
+    const g = groundY, c = CX;
+    return [
+        { cx: c, cy: g - 7, draw() { ctx.fillStyle = '#90a4ae'; ctx.fillRect(c - 11, g - 14, 22, 14); ctx.fillStyle = '#607d8b'; ctx.beginPath(); ctx.moveTo(c - 6, g); ctx.lineTo(c + 6, g); ctx.lineTo(c, g + 7); ctx.closePath(); ctx.fill(); } },
+        { cx: c, cy: g - 22, draw() { ctx.fillStyle = '#eceff1'; ctx.fillRect(c - 11, g - 30, 22, 16); } },
+        { cx: c, cy: g - 38, draw() { ctx.fillStyle = '#eceff1'; ctx.fillRect(c - 11, g - 46, 22, 16); } },
+        { cx: c, cy: g - 54, draw() { ctx.fillStyle = '#eceff1'; ctx.fillRect(c - 11, g - 62, 22, 16); } },
+        { cx: c - 18, cy: g - 15, draw() { ctx.fillStyle = '#ef5350'; ctx.beginPath(); ctx.moveTo(c - 11, g - 30); ctx.lineTo(c - 26, g); ctx.lineTo(c - 11, g); ctx.closePath(); ctx.fill(); } },
+        { cx: c + 18, cy: g - 15, draw() { ctx.fillStyle = '#ef5350'; ctx.beginPath(); ctx.moveTo(c + 11, g - 30); ctx.lineTo(c + 26, g); ctx.lineTo(c + 11, g); ctx.closePath(); ctx.fill(); } },
+        { cx: c, cy: g - 40, draw() { ctx.fillStyle = '#29b6f6'; ctx.strokeStyle = '#546e7a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(c, g - 40, 5, 0, TAU); ctx.fill(); ctx.stroke(); } },
+        { cx: c, cy: g - 73, draw() { ctx.fillStyle = '#ef5350'; ctx.beginPath(); ctx.moveTo(c - 11, g - 62); ctx.lineTo(c + 11, g - 62); ctx.lineTo(c, g - 84); ctx.closePath(); ctx.fill(); } },
+        { cx: c, cy: g - 26, draw() { ctx.fillStyle = '#ef5350'; ctx.fillRect(c - 11, g - 28, 22, 4); } },
+        { cx: c, cy: g - 90, draw() { ctx.strokeStyle = '#cfd8dc'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(c, g - 84); ctx.lineTo(c, g - 96); ctx.stroke(); ctx.fillStyle = '#4caf50'; ctx.beginPath(); ctx.moveTo(c, g - 96); ctx.lineTo(c + 11, g - 92); ctx.lineTo(c, g - 88); ctx.closePath(); ctx.fill(); } },
+    ];
+}
+
+// ---------------- theme: 🧑‍🚒 Gasimo požar ----------------
+
+const flameSpots = [
+    { dx: 0, dy: -100 }, { dx: -34, dy: -74 }, { dx: 34, dy: -74 },
+    { dx: -28, dy: -49 }, { dx: 28, dy: -49 },
+    { dx: -28, dy: -31 }, { dx: 28, dy: -31 },
+    { dx: 0, dy: -15 }, { dx: -56, dy: -44 }, { dx: 56, dy: -44 },
+];
+
+function drawHouse() {
+    const g = groundY;
+    ctx.fillStyle = '#bcaaa4'; ctx.strokeStyle = '#6d4c41'; ctx.lineWidth = 2;
+    ctx.fillRect(CX - 55, g - 62, 110, 62); ctx.strokeRect(CX - 55, g - 62, 110, 62);
+    ctx.fillStyle = '#8d5524';
+    ctx.beginPath(); ctx.moveTo(CX - 62, g - 62); ctx.lineTo(CX + 62, g - 62); ctx.lineTo(CX, g - 95); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#5d4037';
+    [[-38, -55], [18, -55], [-38, -38], [18, -38]].forEach(([dx, dy]) => ctx.fillRect(CX + dx, g + dy, 20, 14));
+    ctx.fillStyle = '#3e2723'; ctx.fillRect(CX - 10, g - 24, 20, 24);
+    ctx.fillStyle = '#6d4c41'; ctx.fillRect(CX + 30, g - 92, 12, 24);
+}
+
+function drawFlame(x, y, r, t, scale) {
+    const j = 1 + Math.sin(t * 12 + x) * 0.15;
+    const R = r * j * scale;
+    ctx.fillStyle = '#ff7043';
+    ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffa726';
+    ctx.beginPath(); ctx.arc(x + Math.sin(t * 17 + x) * 2, y + 2, R * 0.65, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff176';
+    ctx.beginPath(); ctx.arc(x, y + 4, R * 0.3, 0, TAU); ctx.fill();
+}
+
+// ---------------- theme: 🌱 Baštovan ----------------
+
+const stemH = [4, 10, 18, 26, 34, 42, 48, 53, 56, 58, 60];
+
+function drawPlant(t) {
+    const stage = Math.min(hits, 10);
+    const topY = groundY - stemH[stage];
+    if (stage >= 1) {
+        ctx.strokeStyle = '#66bb6a'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(CX, groundY - 2);
+        ctx.quadraticCurveTo(CX + Math.sin(stage * 2) * 5, groundY - stemH[stage] / 2, CX, topY);
+        ctx.stroke();
+    }
+    const leaf = (side, when, h) => {
+        if (stage >= when) {
+            ctx.save(); ctx.translate(CX + side * 2, groundY - h); ctx.rotate(side * -0.6);
+            ctx.fillStyle = '#43a047';
+            ctx.beginPath(); ctx.ellipse(side * 7, 0, 8, 3.5, 0, 0, TAU); ctx.fill();
+            ctx.restore();
+        }
+    };
+    leaf(-1, 2, 10); leaf(1, 3, 18); leaf(-1, 4, 26); leaf(1, 5, 34);
+
+    if (stage >= 6) {
+        const pop = easeOutBack(popT);
+        ctx.save(); ctx.translate(CX, topY); ctx.scale(pop, pop);
+        if (stage >= 10) {
+            ctx.fillStyle = '#ec407a';
+            for (let i = 0; i < 8; i++) {
+                const a = (i / 8) * TAU + t * 0.1;
+                ctx.beginPath(); ctx.ellipse(Math.cos(a) * 9, Math.sin(a) * 9, 6.5, 4, a, 0, TAU); ctx.fill();
+            }
+            ctx.fillStyle = '#ffca28';
+            ctx.beginPath(); ctx.arc(0, 0, 5.5, 0, TAU); ctx.fill();
+        } else if (stage >= 8) {
+            ctx.fillStyle = '#ec407a';
+            for (let i = 0; i < 6; i++) {
+                const a = (i / 6) * TAU;
+                ctx.beginPath(); ctx.ellipse(Math.cos(a) * 5, Math.sin(a) * 5, 3.5, 2.5, a, 0, TAU); ctx.fill();
+            }
+            ctx.fillStyle = '#ffca28';
+            ctx.beginPath(); ctx.arc(0, 0, 3, 0, TAU); ctx.fill();
+        } else {
+            const r = 3 + (stage - 6) * 2;
+            ctx.fillStyle = stage >= 9 ? '#ec407a' : '#66bb6a';
+            ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+
+function drawWeed(wd, t) {
+    const s = Math.min(1, (t - wd.born) * 2);
+    ctx.save(); ctx.translate(wd.x, groundY); ctx.scale(s, s);
+    ctx.strokeStyle = '#9ccc65'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(2, -6, 0, -11); ctx.stroke();
+    ctx.fillStyle = '#c0ca33';
+    ctx.beginPath(); ctx.ellipse(-4, -9, 4, 2, -0.4, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(4, -11, 4, 2, 0.4, 0, TAU); ctx.fill();
+    ctx.restore();
+}
+
+function drawSmallFlower(x, y, k) {
+    ctx.fillStyle = ['#ec407a', '#ffca28', '#ba68c8', '#f06292'][k];
+    for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * TAU + k;
+        ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * 4, y + Math.sin(a) * 4, 3, 2, a, 0, TAU); ctx.fill();
+    }
+    ctx.fillStyle = '#fff59d';
+    ctx.beginPath(); ctx.arc(x, y, 2.2, 0, TAU); ctx.fill();
+}
+
+// ---------------- theme registry ----------------
+
+const themes = {};
+
+themes.space = {
+    label: '🚀 Svemirski napad',
+    desc: '✅ Bomba pogađa tvrđavu (oštećenje) · ❌ Bomba promašuje i ostavlja krater · 🔁 Tvrđava se ruši deo po deo (pukotine na 3, kule padaju na 5/7/9) · 🎯 Tvrđava se sruši!',
+    reset() { S.craters = []; S.goalDone = false; S.collapsing = false; },
+    backdrop(t) {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#1a237e'); g.addColorStop(1, '#5e35b1');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#fff';
+        for (let i = 0; i < 24; i++) {
+            const x = (i * 97 + 13) % W, y = (i * 53) % (groundY - 40);
+            ctx.globalAlpha = 0.3 + 0.4 * (1 + Math.sin(t * 2 + i)) / 2;
+            ctx.fillRect(x, y, 2, 2);
+        }
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#78909c'; ctx.fillRect(0, groundY, W, H - groundY);
+        ctx.fillStyle = '#546e7a'; ctx.fillRect(0, groundY, W, 2);
+    },
+    drawState(t) {
+        if (S.goalDone) drawRubble();
+        else if (!S.collapsing) drawFortress(t);
+        (S.craters || []).forEach((c) => {
+            ctx.fillStyle = '#5d4037';
+            ctx.beginPath(); ctx.ellipse(c.x, groundY + 4, 10, 3, 0, 0, TAU); ctx.fill();
+        });
+    },
+    playHit() {
+        flyby({
+            y: rand(45, 75), speed: 220, targetX: CX, targetY: groundY - 34,
+            drawFlyer: drawShip, drawPayload: drawBomb,
+            onImpact: (x) => {
+                burst(x, groundY - 34, ['#ffeb3b', '#ffa726', '#f4511e'], 26, 240);
+                burst(x, groundY - 34, ['#9e9e9e'], 8, 60);
+                shake = 5;
+                advanceHit();
+            },
+        });
+    },
+    playMiss() {
+        flyby({
+            y: rand(45, 75), speed: 220,
+            targetX: CX + (Math.random() < 0.5 ? -1 : 1) * rand(70, 110),
+            targetY: groundY - 3,
+            drawFlyer: drawShip, drawPayload: drawBomb,
+            onImpact: (x) => {
+                burst(x, groundY - 3, ['#bcaaa4', '#8d6e63'], 14, 120, true);
+                S.craters.push({ x });
+            },
+        });
+    },
+    playGoal() {
+        S.collapsing = true;
+        shake = 8;
+        for (let i = 0; i < 20; i++) {
+            spawn({
+                x: CX + rand(-30, 30), y: rand(groundY - 50, groundY),
+                vx: rand(-90, 90), vy: rand(-240, -60), g: 500,
+                color: ['#90a4ae', '#b0bec5', '#78909c'][i % 3],
+                r: rand(2.5, 5), max: rand(0.9, 1.5),
+            });
+        }
+        burst(CX, groundY - 10, ['#8d6e63'], 14, 80, true);
+        const a = { t: 0, isDead: false, update(dt) { this.t += dt; if (this.t > 0.5) { S.goalDone = true; this.isDead = true; } }, draw() {} };
+        actors.push(a);
+        S.goalMsg = 'Tvrđava je srušena! 🎉';
+        updateStatus();
+    },
+};
+
+themes.rocket = {
+    label: '🛠️ Gradimo raketu',
+    desc: '✅ Dron donosi deo rakete koji se ugrađuje · ❌ Deo pada pored rampe i razbija se · 🔁 Raketa raste iz zadatka u zadatak (10 delova) · 🎯 Raketa poleti!',
+    reset() { S.goalDone = false; S.launching = false; },
+    backdrop(t) {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#0d1b4b'); g.addColorStop(0.7, '#7e57c2'); g.addColorStop(1, '#ffcc80');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#fff';
+        for (let i = 0; i < 14; i++) {
+            const x = (i * 89 + 20) % W, y = (i * 61) % (groundY - 80);
+            ctx.globalAlpha = 0.5 + 0.3 * Math.sin(t + i);
+            ctx.fillRect(x, y, 2, 2);
+        }
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#a1887f'; ctx.fillRect(0, groundY, W, H - groundY);
+        ctx.fillStyle = '#616161';
+        ctx.fillRect(CX - 34, groundY, 68, 6);
+        ctx.fillRect(CX - 30, groundY + 6, 6, H - groundY - 6);
+        ctx.fillRect(CX + 24, groundY + 6, 6, H - groundY - 6);
+    },
+    drawState() {
+        if (S.goalDone) {
+            ctx.fillStyle = '#4caf50';
+            ctx.beginPath();
+            ctx.moveTo(CX - 24, groundY); ctx.lineTo(CX - 24, groundY - 14);
+            ctx.lineTo(CX - 14, groundY - 10); ctx.lineTo(CX - 24, groundY - 6);
+            ctx.closePath(); ctx.fill();
+            return;
+        }
+        if (S.launching) return; // the launch actor draws the moving rocket
+        const parts = rocketParts();
+        for (let i = 0; i < Math.min(hits, 10); i++) {
+            const p = parts[i];
+            const pop = i === hits - 1 ? easeOutBack(popT) : 1;
+            ctx.save();
+            ctx.translate(p.cx, p.cy); ctx.scale(pop, pop); ctx.translate(-p.cx, -p.cy);
+            p.draw();
+            ctx.restore();
+        }
+    },
+    playHit() {
+        const p = rocketParts()[Math.min(hits, 9)];
+        flyby({
+            y: 48, speed: 200, targetX: CX, targetY: p.cy - 6,
+            drawFlyer: drawDrone, drawPayload: drawCrate,
+            onImpact: (x) => {
+                burst(x, p.cy, ['#fff59d', '#81d4fa'], 14, 140);
+                advanceHit();
+            },
+        });
+    },
+    playMiss() {
+        flyby({
+            y: 48, speed: 200,
+            targetX: CX + (Math.random() < 0.5 ? -1 : 1) * rand(65, 100),
+            targetY: groundY - 3,
+            drawFlyer: drawDrone, drawPayload: drawCrate,
+            onImpact: (x) => {
+                burst(x, groundY - 3, ['#8d6e63', '#a1887f', '#d7ccc8'], 16, 130, true);
+            },
+        });
+    },
+    playGoal() {
+        S.launching = true;
+        const a = { t: 0, vy: 0, lift: 0, isDead: false };
+        a.update = (dt) => {
+            a.t += dt;
+            if (a.t < 1.1) {
+                shake = Math.max(shake, 2);
+                if (Math.random() < 0.7) {
+                    spawn({
+                        x: CX + rand(-22, 22), y: groundY,
+                        vx: (Math.random() < 0.5 ? -1 : 1) * rand(20, 50),
+                        vy: rand(-30, -10), g: -30,
+                        color: '#cfcfcf', r: rand(6, 12), max: rand(0.8, 1.4),
+                    });
+                }
+            } else {
+                a.vy += 260 * dt;
+                a.lift += a.vy * dt;
+                if (Math.random() < 0.9) {
+                    spawn({
+                        x: CX + rand(-6, 6), y: groundY - a.lift - 10,
+                        g: 40, color: ['#ff7043', '#ffb74d'][Math.floor(rand(0, 2))],
+                        r: rand(2, 4), max: 0.5, vy: 30,
+                    });
+                }
+                if (a.lift > H + 80) {
+                    S.launching = false;
+                    S.goalDone = true;
+                    a.isDead = true;
+                    S.goalMsg = 'Raketa je poletela! 🚀';
+                    updateStatus();
+                }
+            }
+        };
+        a.draw = () => {
+            ctx.save();
+            ctx.translate(0, -a.lift);
+            rocketParts().forEach((p) => p.draw());
+            ctx.restore();
+            if (a.t < 1.1) {
+                const fl = 10 + Math.random() * 8;
+                ctx.fillStyle = '#ff7043';
+                ctx.beginPath(); ctx.moveTo(CX - 5, groundY + 6); ctx.lineTo(CX, groundY + 6 + fl); ctx.lineTo(CX + 5, groundY + 6); ctx.closePath(); ctx.fill();
+                ctx.fillStyle = '#ffd54f';
+                ctx.beginPath(); ctx.moveTo(CX - 2.5, groundY + 6); ctx.lineTo(CX, groundY + 6 + fl * 0.55); ctx.lineTo(CX + 2.5, groundY + 6); ctx.closePath(); ctx.fill();
+            }
+        };
+        actors.push(a);
+    },
+};
+
+themes.fire = {
+    label: '🧑‍🚒 Gasimo požar',
+    desc: '✅ Kanader gasi jedan plamen · ❌ Voda padne pored — požar se rasplamsa · 🔁 Plamen se gasi region po region (10 plamenova) · 🎯 Kuća je spašena — pojavi se duga!',
+    reset() { S.goalDone = false; S.flare = 0; S.rainbow = 0; },
+    tick(dt) { S.flare = Math.max(0, S.flare - dt); },
+    backdrop() {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#4a148c'); g.addColorStop(0.6, '#e65100'); g.addColorStop(1, '#ffab91');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#4e342e'; ctx.fillRect(0, groundY, W, H - groundY);
+        drawHouse();
+    },
+    drawState(t) {
+        if (!S.goalDone) {
+            const scale = 1 + S.flare * 0.35;
+            for (let i = hits; i < 10; i++) {
+                const f = flameSpots[i];
+                drawFlame(CX + f.dx, groundY + f.dy, 13, t, i % 2 ? scale : scale * 1.1);
+                ctx.globalAlpha = 0.25;
+                ctx.fillStyle = '#616161';
+                ctx.beginPath();
+                ctx.arc(CX + f.dx + Math.sin(t + i) * 3, groundY + f.dy - 18 - ((t * 14 + i * 7) % 16), 6, 0, TAU);
+                ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+        } else {
+            const colors = ['#f44336', '#ff9800', '#ffeb3b', '#4caf50', '#29b6f6', '#7e57c2'];
+            for (let k = 0; k < 6; k++) {
+                ctx.strokeStyle = colors[k];
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.arc(CX, groundY, 40 + k * 6 + S.rainbow * 50, Math.PI, TAU);
+                ctx.stroke();
+            }
+        }
+    },
+    playHit() {
+        const f = flameSpots[Math.min(hits, 9)];
+        flyby({
+            y: 46, speed: 230, targetX: CX + f.dx, targetY: groundY + f.dy + 4, trail: '#4fc3f7',
+            drawFlyer: drawPlane, drawPayload: drawWaterBlob,
+            onImpact: (x) => {
+                const y = groundY + f.dy + 4;
+                burst(x, y, ['#4fc3f7', '#81d4fa', '#e1f5fe'], 18, 150);
+                burst(x, y, ['#eceff1'], 6, 60);
+                advanceHit();
+            },
+        });
+    },
+    playMiss() {
+        flyby({
+            y: 46, speed: 230,
+            targetX: CX + (Math.random() < 0.5 ? -1 : 1) * rand(70, 105),
+            targetY: groundY - 2, trail: '#4fc3f7',
+            drawFlyer: drawPlane, drawPayload: drawWaterBlob,
+            onImpact: (x) => {
+                burst(x, groundY - 2, ['#4fc3f7', '#81d4fa'], 14, 120, true);
+                S.flare = 1; // the fire flares up on a miss
+            },
+        });
+    },
+    playGoal() {
+        S.goalDone = true;
+        const a = { t: 0, isDead: false, update(dt) { this.t += dt; S.rainbow = Math.min(1, S.rainbow + dt * 0.8); if (this.t > 1.6) this.isDead = true; }, draw() {} };
+        actors.push(a);
+        const sp = {
+            t: 0, isDead: false,
+            update(dt) {
+                this.t += dt;
+                if (Math.random() < 0.3) {
+                    spawn({
+                        x: CX + rand(-70, 70), y: groundY + rand(-90, -40),
+                        vy: rand(-20, -5), g: 0, color: '#fff59d',
+                        r: rand(1, 2.5), max: rand(0.6, 1.2),
+                    });
+                }
+                if (this.t > 3) this.isDead = true;
+            },
+            draw() {},
+        };
+        actors.push(sp);
+        S.goalMsg = 'Kuća je spašena! 🧑‍🚒';
+        updateStatus();
+    },
+};
+
+themes.garden = {
+    label: '🌱 Baštovan',
+    desc: '✅ Oblak zalije biljku koja poraste · ❌ Voda padne pored — nikne korov · 🔁 Biljka raste iz zadatka u zadatak (10 faza: izdanak → stablo → listovi → pupoljak) · 🎯 Cvet procveta i doleće leptir!',
+    reset() { S.goalDone = false; S.weeds = []; },
+    backdrop(t) {
+        const g = ctx.createLinearGradient(0, 0, 0, H);
+        g.addColorStop(0, '#81d4fa'); g.addColorStop(1, '#e1f5fe');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = '#ffee58';
+        ctx.beginPath(); ctx.arc(60, 46, 16, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,238,88,0.7)'; ctx.lineWidth = 2;
+        for (let i = 0; i < 8; i++) {
+            const a = t * 0.4 + i * TAU / 8;
+            ctx.beginPath();
+            ctx.moveTo(60 + Math.cos(a) * 20, 46 + Math.sin(a) * 20);
+            ctx.lineTo(60 + Math.cos(a) * 26, 46 + Math.sin(a) * 26);
+            ctx.stroke();
+        }
+        drawCloud((t * 12) % (W + 80) - 40, 60, 1);
+        drawCloud((t * 7 + 100) % (W + 80) - 40, 34, 0.8);
+        ctx.fillStyle = '#66bb6a'; ctx.fillRect(0, groundY, W, H - groundY);
+        ctx.fillStyle = '#6d4c41';
+        ctx.beginPath(); ctx.ellipse(CX, groundY + 4, 34, 8, 0, 0, TAU); ctx.fill();
+    },
+    drawState(t) {
+        drawPlant(t);
+        (S.weeds || []).forEach((wd) => drawWeed(wd, t));
+        if (S.goalDone) {
+            [[-70, -8, 0], [-40, -12, 1], [45, -10, 2], [75, -6, 3]].forEach(([dx, dy, k]) => {
+                drawSmallFlower(CX + dx, groundY + dy, k);
+            });
+        }
+    },
+    playHit() {
+        const idx = Math.min(hits, 9);
+        flyby({
+            y: 44, speed: 170, targetX: CX, targetY: groundY - stemH[idx] - 6, trail: '#4fc3f7',
+            drawFlyer: (x, y) => drawCloud(x, y, 1),
+            drawPayload: drawWaterBlob,
+            onImpact: (x) => {
+                burst(x, groundY - stemH[idx] - 6, ['#4fc3f7', '#a5d6a7'], 12, 110);
+                advanceHit();
+            },
+        });
+    },
+    playMiss() {
+        const side = Math.random() < 0.5 ? -1 : 1;
+        flyby({
+            y: 44, speed: 170, targetX: CX + side * rand(55, 90), targetY: groundY - 2, trail: '#4fc3f7',
+            drawFlyer: (x, y) => drawCloud(x, y, 1),
+            drawPayload: drawWaterBlob,
+            onImpact: (x) => {
+                burst(x, groundY - 2, ['#4fc3f7', '#81d4fa'], 12, 110, true);
+                S.weeds.push({ x, born: performance.now() / 1000 });
+            },
+        });
+    },
+    playGoal() {
+        S.goalDone = true;
+        const a = {
+            isDead: false,
+            update() {
+                if (Math.random() < 0.15) {
+                    spawn({
+                        x: CX + rand(-30, 30), y: groundY - stemH[10] - rand(0, 30),
+                        vy: rand(-15, -5), g: 0,
+                        color: ['#fff59d', '#f8bbd0'][Math.floor(rand(0, 2))],
+                        r: rand(1, 2), max: 1,
+                    });
+                }
+            },
+            draw(t) {
+                const ang = t * 2;
+                const bx = CX + Math.cos(ang) * 55;
+                const by = groundY - stemH[10] - 26 + Math.sin(ang * 2.3) * 14;
+                const flap = Math.abs(Math.sin(t * 18));
+                ctx.save(); ctx.translate(bx, by);
+                ctx.fillStyle = '#ec407a';
+                ctx.save(); ctx.scale(flap, 1); ctx.beginPath(); ctx.ellipse(-5, -2, 6, 4, -0.5, 0, TAU); ctx.fill(); ctx.restore();
+                ctx.save(); ctx.scale(flap, 1); ctx.beginPath(); ctx.ellipse(5, -2, 6, 4, 0.5, 0, TAU); ctx.fill(); ctx.restore();
+                ctx.fillStyle = '#4e342e'; ctx.fillRect(-1.5, -3, 3, 9);
+                ctx.restore();
+            },
+        };
+        actors.push(a);
+        S.goalMsg = 'Cvet je procvetao! 🌸';
+        updateStatus();
+    },
+};
+
+// ---------------- UI wiring ----------------
+
+const tabsEl = document.getElementById('tabs');
+const infoEl = document.getElementById('info');
+const statusEl = document.getElementById('status');
+let theme = null;
+
+function updateStatus() {
+    statusEl.textContent = 'Pogodci: ' + hits + ' / 10' + (S.goalMsg ? ' — ' + S.goalMsg : '');
+}
+
+function resetScene() {
+    actors = []; particles = []; shake = 0; busy = false; hits = 0; popT = 1;
+    Object.keys(S).forEach((k) => delete S[k]);
+    theme.reset();
+    updateStatus();
+}
+
+function selectTheme(id) {
+    theme = themes[id];
+    Array.prototype.forEach.call(tabsEl.children, (b) => b.classList.toggle('on', b.dataset.id === id));
+    infoEl.textContent = theme.desc;
+    resetScene();
+}
+
+['space', 'rocket', 'fire', 'garden'].forEach((id) => {
+    const b = document.createElement('button');
+    b.textContent = themes[id].label;
+    b.dataset.id = id;
+    b.onclick = () => selectTheme(id);
+    tabsEl.appendChild(b);
+});
+
+document.getElementById('btnHit').onclick = () => {
+    if (busy || hits >= 10) return;
+    busy = true;
+    theme.playHit();
+};
+document.getElementById('btnMiss').onclick = () => {
+    if (busy || hits >= 10) return;
+    busy = true;
+    theme.playMiss();
+};
+document.getElementById('btnGoal').onclick = () => {
+    if (busy || hits >= 10) return;
+    hits = 9; // play the final hit, which triggers the goal
+    busy = true;
+    theme.playHit();
+};
+document.getElementById('btnReset').onclick = resetScene;
+
+selectTheme('space');
+</script>
+</body>
+</html>

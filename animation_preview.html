@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Right / Wrong Answer Animations — Preview</title>
+<style>
+  body { margin:0; font-family: system-ui, sans-serif; background:#1a1a2e; color:#eee; display:flex; flex-direction:column; align-items:center; }
+  h1 { margin: 12px 0 4px; font-size: 20px; }
+  #subtitle { font-size: 13px; color:#aaa; margin-bottom: 8px; text-align:center; max-width:820px; }
+  #label { font-size:17px; font-weight:bold; height: 26px; }
+  #stage { background:#fff; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,.5); }
+  #controls { margin: 12px; display:flex; flex-wrap:wrap; gap:8px; justify-content:center; max-width:920px; }
+  button { padding: 8px 14px; border:none; border-radius:8px; cursor:pointer; font-size:14px; background:#3d3d6b; color:#eee; }
+  button:hover { background:#57579b; }
+  button.active { background:#e91e63; }
+  #okBtn { background:#2e7d32; font-weight:bold; }
+  #okBtn.active { background:#4caf50; }
+  #noBtn { background:#b71c1c; font-weight:bold; }
+  #noBtn.active { background:#f44336; }
+  #randomBtn { background:#4caf50; font-weight:bold; }
+  .row { display:flex; gap:16px; align-items:center; margin-top:6px; }
+</style>
+</head>
+<body>
+<h1>Right / Wrong Answer Animations</h1>
+<div id="subtitle">
+  Each animation has two outcomes, like the classic cannon-bombing-castle:
+  <b style="color:#8f8">✅ correct answer = hit / reward</b>,
+  <b style="color:#f88">❌ wrong answer = miss / gentle fail</b>.
+  Toggle ✅ / ❌ to compare both outcomes of the selected animation.
+</div>
+<div id="label"></div>
+<canvas id="stage" width="800" height="500"></canvas>
+
+<div class="row">
+  <button id="okBtn">✅ Correct answer</button>
+  <button id="noBtn">❌ Wrong answer</button>
+  <label>Speed <input id="speed" type="range" min="0.2" max="3" step="0.1" value="1"></label>
+  <label><input id="loopAll" type="checkbox"> Cycle through all (5s each, alternating ✅/❌)</label>
+</div>
+<div id="controls"></div>
+
+<script>
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+const label = document.getElementById('label');
+const speedInput = document.getElementById('speed');
+const loopAllBox = document.getElementById('loopAll');
+
+const PALETTE = ['#e91e63','#ff9800','#ffeb3b','#4caf50','#2196f3','#9c27b0','#00bcd4','#f44336','#8bc34a','#ff5722'];
+const GRAY = '#9e9e9e';
+
+const ANIMS = [];
+function register(name, fn) { ANIMS.push({ name, fn }); }
+
+/* ============ helpers ============ */
+function face(x, y, r, happy) {
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(x - r * 0.35, y - r * 0.2, r * 0.15, 0, 7);
+  ctx.arc(x + r * 0.35, y - r * 0.2, r * 0.15, 0, 7);
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = Math.max(2, r * 0.12);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  if (happy) ctx.arc(x, y + r * 0.15, r * 0.5, 0.25, Math.PI - 0.25);
+  else ctx.arc(x, y + r * 0.85, r * 0.5, Math.PI + 0.35, -0.35);
+  ctx.stroke();
+}
+function star4(x, y, r, col) {
+  ctx.fillStyle = col;
+  ctx.beginPath();
+  ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.3, y - r * 0.3); ctx.lineTo(x + r, y);
+  ctx.lineTo(x + r * 0.3, y + r * 0.3); ctx.lineTo(x, y + r); ctx.lineTo(x - r * 0.3, y + r * 0.3);
+  ctx.lineTo(x - r, y); ctx.lineTo(x - r * 0.3, y - r * 0.3);
+  ctx.closePath(); ctx.fill();
+}
+function sparkles(x, y, col) {
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2, R = 28 + 10 * Math.sin(x + i * 2);
+    star4(x + Math.cos(a) * R, y + Math.sin(a) * R, 7, col);
+  }
+}
+function drawApple(x, y) {
+  ctx.fillStyle = '#f44336';
+  ctx.beginPath(); ctx.arc(x, y, 28, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#795548'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(x, y - 28); ctx.quadraticCurveTo(x + 8, y - 42, x + 4, y - 46); ctx.stroke();
+  ctx.fillStyle = '#4caf50';
+  ctx.beginPath(); ctx.ellipse(x + 14, y - 40, 11, 5, 0.6, 0, 7); ctx.fill();
+}
+function drawCastle(x, gy) {
+  ctx.fillStyle = '#bcaaa4';
+  ctx.fillRect(x - 90, gy - 140, 40, 140);
+  ctx.fillRect(x + 50, gy - 140, 40, 140);
+  ctx.fillRect(x - 50, gy - 90, 100, 90);
+  ctx.fillRect(x - 90, gy - 155, 10, 15); ctx.fillRect(x - 70, gy - 155, 10, 15); ctx.fillRect(x - 50, gy - 155, 10, 15);
+  ctx.fillRect(x + 50, gy - 155, 10, 15); ctx.fillRect(x + 70, gy - 155, 10, 15); ctx.fillRect(x + 80, gy - 155, 10, 15);
+  ctx.fillStyle = '#5d4037';
+  ctx.beginPath();
+  ctx.moveTo(x - 18, gy); ctx.lineTo(x - 18, gy - 40); ctx.arc(x, gy - 40, 18, Math.PI, 0); ctx.lineTo(x + 18, gy);
+  ctx.closePath(); ctx.fill();
+}
+function drawFish(x, y, tilt, happy, mouthOpen) {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
+  const wig = Math.sin(x * 0.2) * 8;
+  ctx.fillStyle = happy ? '#ff9800' : GRAY;
+  ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(-60, -18 + wig); ctx.lineTo(-60, 18 + wig); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 0, 38, 22, 0, 0, 7); ctx.fill();
+  if (mouthOpen) { ctx.fillStyle = '#5d4037'; ctx.beginPath(); ctx.arc(30, 4, 7, 0, 7); ctx.fill(); }
+  face(4, -2, 34, happy);
+  ctx.restore();
+}
+
+/* ============ 0. Cannon & Castle (reference baseline) ============ */
+/* correct: cannonball hits the castle, it crumbles.
+   wrong: cannonball falls short, harmless dust puff, castle intact. */
+register("Cannon & Castle (reference)", (t, w, h, ok) => {
+  const cyc = (t * 0.4) % 1;
+  const gx = 130, gy = h - 100, ground = h - 60, cx0 = w - 170;
+  const aim = -0.6, hitAt = 0.6;
+  const hit = ok && cyc > hitAt;
+
+  ctx.fillStyle = '#8bc34a';
+  ctx.beginPath(); ctx.moveTo(0, h); ctx.lineTo(0, h - 120);
+  ctx.quadraticCurveTo(gx, gy - 90, gx + 70, h); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#aed581';
+  ctx.beginPath(); ctx.moveTo(w, h); ctx.lineTo(w, ground - 30);
+  ctx.quadraticCurveTo(w - 150, ground, cx0 - 60, h); ctx.closePath(); ctx.fill();
+
+  if (!hit) drawCastle(cx0, ground);
+  else {
+    const f = (cyc - hitAt) / (1 - hitAt);
+    for (let i = 0; i < 14; i++) {
+      const a = i * 2.3;
+      const bx = cx0 + Math.cos(a) * (20 + f * 130);
+      const by = ground - 50 - Math.sin(a) * (40 + f * 120) + f * f * 200;
+      ctx.fillStyle = i % 2 ? '#bcaaa4' : '#d7ccc8';
+      ctx.fillRect(bx - 12, by - 12, 24, 24);
+    }
+    ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 4; ctx.globalAlpha = 1 - f;
+    ctx.beginPath(); ctx.arc(cx0, ground - 100, 30 + f * 90, 0, 7); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  ctx.save(); ctx.translate(gx, gy);
+  ctx.fillStyle = '#455a64'; ctx.fillRect(-30, 0, 60, 30);
+  ctx.save(); ctx.rotate(aim); ctx.fillStyle = '#37474f'; ctx.fillRect(0, -10, 70, 20); ctx.restore();
+  ctx.fillStyle = '#263238'; ctx.beginPath(); ctx.arc(0, 0, 22, Math.PI, 0); ctx.fill();
+  ctx.restore();
+
+  const flightEnd = hitAt;
+  if (cyc < flightEnd) {
+    const p = cyc / flightEnd;
+    const ex = ok ? cx0 - 20 : cx0 - 170;
+    const ey = ok ? ground - 110 : ground - 6;
+    const sx = gx + Math.cos(aim) * 70, sy = gy + Math.sin(aim) * 70;
+    const x = sx + (ex - sx) * p;
+    const y = sy + (ey - sy) * p - Math.sin(p * Math.PI) * 180;
+    ctx.fillStyle = '#212121'; ctx.beginPath(); ctx.arc(x, y, 10, 0, 7); ctx.fill();
+  } else if (!ok && cyc < flightEnd + 0.2) {
+    const f = (cyc - flightEnd) / 0.2;
+    ctx.fillStyle = 'rgba(160,160,160,' + (1 - f) + ')';
+    ctx.beginPath(); ctx.arc(cx0 - 170, ground - 8, 12 + f * 32, 0, 7); ctx.fill();
+  }
+});
+
+/* ============ 1. Bouncing Ball ============ */
+/* correct: bounces high and joyful forever.
+   wrong: bounces die out, ball sits flat and sad. */
+register("Bouncing Ball", (t, w, h, ok) => {
+  const cyc = t % 5;
+  const decay = ok ? 1 : Math.max(0, 1 - cyc / 2.5);
+  const x = 100 + (w - 200) * (0.5 - 0.5 * Math.cos(t * 0.8));
+  const y = h - 95 - Math.abs(Math.sin(t * 3)) * (h - 180) * decay;
+  ctx.fillStyle = 'rgba(0,0,0,.15)';
+  ctx.beginPath(); ctx.ellipse(x, h - 50, 34, 8, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = ok ? '#e91e63' : GRAY;
+  ctx.beginPath(); ctx.arc(x, y, 35, 0, 7); ctx.fill();
+  face(x, y, 35, ok);
+  if (ok && Math.abs(Math.cos(t * 3)) > 0.93) sparkles(x, y - 70, '#ffd54f');
+});
+
+/* ============ 2. Spinning Pinwheel ============ */
+/* correct: spins fast with confetti celebration.
+   wrong: droops, turns gray and barely turns. */
+register("Spinning Pinwheel", (t, w, h, ok) => {
+  const cx = w / 2, cy = h / 2;
+  const spin = ok ? 3 + Math.sin(t * 2) : 0.35;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(ok ? 0 : Math.sin(t) * 0.18 + 0.35);
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = ok ? PALETTE[i % PALETTE.length] : GRAY;
+    const R = ok ? 150 * (0.7 + 0.3 * Math.abs(Math.sin(t * 2 + i))) : 120;
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.arc(0, 0, R, spin + i * Math.PI / 4, spin + (i + 1) * Math.PI / 4);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#333'; ctx.beginPath(); ctx.arc(0, 0, 18, 0, 7); ctx.fill();
+  ctx.restore();
+  if (ok) {
+    for (let i = 0; i < 10; i++) {
+      const a = t * 1.5 + i * 0.63;
+      ctx.fillStyle = PALETTE[i % PALETTE.length];
+      ctx.fillRect(cx + Math.cos(a) * 190, cy + Math.sin(a) * 190, 8, 8);
+    }
+  }
+});
+
+/* ============ 3. Breathing Blob ============ */
+/* correct: grows big and happy with hearts.
+   wrong: shrinks small, sad, with rain drops. */
+register("Breathing Blob", (t, w, h, ok) => {
+  const base = ok ? 120 : 60;
+  const r = base + (ok ? 45 : 12) * Math.sin(t);
+  ctx.fillStyle = ok ? '#2196f3' : '#78909c';
+  ctx.beginPath();
+  for (let a = 0; a < Math.PI * 2; a += 0.05) {
+    const rr = r * (1 + 0.12 * Math.sin(6 * a + t * 2));
+    const x = w / 2 + rr * Math.cos(a), y = h / 2 + rr * Math.sin(a);
+    a === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  }
+  ctx.fill();
+  face(w / 2, h / 2, r, ok);
+  if (ok) {
+    ctx.fillStyle = '#ff4081'; ctx.font = '32px serif';
+    for (let i = 0; i < 3; i++) {
+      const hy = h / 2 - r - 40 - ((t * 60 + i * 60) % 120);
+      ctx.fillText('\u2665', w / 2 - 70 + i * 70, hy);
+    }
+  } else {
+    ctx.fillStyle = 'rgba(120,144,156,.8)';
+    for (let i = 0; i < 4; i++) {
+      const dy = (t * 120 + i * 70) % 200;
+      ctx.beginPath(); ctx.arc(w / 2 - 130 + i * 86, 40 + dy, 5, 0, 7); ctx.fill();
+    }
+  }
+});
+
+/* ============ 4. Caterpillar & Apple ============ */
+/* correct: marches to the apple and eats it.
+   wrong: gives up halfway, trembles, apple out of reach. */
+register("Caterpillar & Apple", (t, w, h, ok) => {
+  const cyc = (t * 0.22) % 1;
+  const dist = ok ? Math.min(cyc, 1) : Math.min(cyc * 2.2, 0.45);
+  const n = 8;
+  for (let i = n - 1; i >= 0; i--) {
+    const p = Math.max(0, dist - i * 0.02);
+    const x = 140 + (w - 340) * p + (!ok ? Math.sin(t * 25 + i) * 1.5 : 0);
+    const bounce = ok ? Math.abs(Math.sin((t - i * 0.35) * 3.2)) * 200 : 0;
+    const y = h - 90 - bounce;
+    ctx.fillStyle = ok ? PALETTE[i % PALETTE.length] : GRAY;
+    ctx.beginPath(); ctx.arc(x, y, 22, 0, 7); ctx.fill();
+    if (i === 0) face(x, y, 22, ok);
+  }
+  const ax = w - 90, ay = h - 140;
+  const eaten = ok && dist > 0.96;
+  if (!eaten) drawApple(ax, ay);
+  else sparkles(ax, ay, '#ffd54f');
+});
+
+/* ============ 5. Rocket Launch ============ */
+/* correct: launches smoothly off into the sky with stars.
+   wrong: sputters, tips over and tumbles back down with smoke. */
+register("Rocket Launch", (t, w, h, ok) => {
+  const cyc = t % 4;
+  const x = w / 2 + Math.sin(t * 1.5) * 30;
+  let y, tilt = 0, thrust;
+  if (ok) { y = h + 60 - cyc * (h + 220) / 3; thrust = true; }
+  else if (cyc < 1) { y = h - 120 - cyc * 130; thrust = cyc < 0.8; }
+  else {
+    const f = (cyc - 1) / 3;
+    y = h - 250 + f * f * (h + 200); tilt = f * 1.4; thrust = false;
+  }
+  if (!ok && cyc > 1.2) {
+    for (let k = 0; k < 5; k++) {
+      ctx.fillStyle = 'rgba(158,158,158,' + (0.5 - k * 0.09) + ')';
+      ctx.beginPath(); ctx.arc(x + k * 10 - 20, y + 80 + k * 28, 10 + k * 3, 0, 7); ctx.fill();
+    }
+  }
+  ctx.save(); ctx.translate(x, y); ctx.rotate(tilt);
+  if (thrust) {
+    ctx.fillStyle = '#ff9800';
+    ctx.beginPath();
+    const fl = 40 + Math.sin(t * 30) * 12;
+    ctx.moveTo(-12, 25); ctx.lineTo(0, 25 + fl); ctx.lineTo(12, 25); ctx.fill();
+  }
+  ctx.fillStyle = '#eceff1';
+  ctx.beginPath(); ctx.moveTo(0, -45); ctx.lineTo(22, 25); ctx.lineTo(-22, 25); ctx.fill();
+  ctx.fillStyle = '#f44336';
+  ctx.beginPath(); ctx.moveTo(0, -45); ctx.lineTo(22, 25); ctx.lineTo(0, 15); ctx.fill();
+  ctx.fillStyle = '#2196f3'; ctx.beginPath(); ctx.arc(0, -8, 8, 0, 7); ctx.fill();
+  ctx.restore();
+  if (ok) sparkles(x, Math.max(60, y - 90), '#ffd54f');
+});
+
+/* ============ 6. Wobbling Jelly ============ */
+/* correct: hops happily with sparkles.
+   wrong: melts slowly into a puddle, sad face. */
+register("Wobbling Jelly", (t, w, h, ok) => {
+  const cyc = t % 5;
+  const melt = ok ? 0 : Math.min(1, cyc / 4);
+  const hop = ok ? Math.abs(Math.sin(t * 2.2)) * 70 : 0;
+  const baseY = h - 190 - hop;
+  const wob = Math.sin(t * 4) * (ok ? 15 : 6);
+  const cx = w / 2, wS = 1 + melt * 0.6, hS = 1 - melt * 0.65;
+  ctx.fillStyle = ok ? 'rgba(156,39,176,.85)' : 'rgba(120,144,156,.6)';
+  ctx.beginPath();
+  ctx.moveTo(cx - 130 * wS + wob, baseY + 120);
+  ctx.quadraticCurveTo(cx - 150 * wS - wob, baseY - 40 * hS, cx, baseY - 70 * hS);
+  ctx.quadraticCurveTo(cx + 150 * wS + wob, baseY - 40 * hS, cx + 130 * wS - wob, baseY + 120);
+  ctx.closePath(); ctx.fill();
+  face(cx, baseY + 30, 90, ok);
+  if (ok) sparkles(cx, baseY - 130, '#ffd54f');
+  else {
+    ctx.fillStyle = 'rgba(120,144,156,.3)';
+    ctx.beginPath(); ctx.ellipse(cx, h - 62, 150 + melt * 60, 16, 0, 0, 7); ctx.fill();
+  }
+});
+
+/* ============ 7. Comet & Planets ============ */
+/* correct: comet scores a direct hit on the target planet.
+   wrong: comet whooshes past below, planet breaks a sweat. */
+register("Comet & Planets", (t, w, h, ok) => {
+  const cx = w / 2 - 60, cy = h / 2;
+  ctx.fillStyle = '#ff9800'; ctx.beginPath(); ctx.arc(cx, cy, 45, 0, 7); ctx.fill();
+  let target = null;
+  for (let i = 1; i <= 3; i++) {
+    const R = 90 + i * 55, a = t * (1.5 / i) + i;
+    const px = cx + R * Math.cos(a), py = cy + R * Math.sin(a);
+    ctx.strokeStyle = 'rgba(0,0,0,.15)'; ctx.setLineDash([4, 6]);
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = ok ? PALETTE[i * 3 % PALETTE.length] : GRAY;
+    ctx.beginPath(); ctx.arc(px, py, 12 + i * 3, 0, 7); ctx.fill();
+    if (i === 2) target = { x: px, y: py, r: 12 + i * 3 };
+  }
+  const ph = (t * 0.35) % 1;
+  const sx = 40, sy = h - 40;
+  const end = { x: target.x, y: target.y + (ok ? 0 : 90) };
+  if (ph < 0.65) {
+    const p = ph / 0.65;
+    const px = sx + (end.x - sx) * p;
+    const py = sy + (end.y - sy) * p - Math.sin(p * Math.PI) * 120;
+    ctx.strokeStyle = 'rgba(158,158,158,.6)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(px - 22, py + 7); ctx.lineTo(px, py); ctx.stroke();
+    ctx.fillStyle = '#616161'; ctx.beginPath(); ctx.arc(px, py, 7, 0, 7); ctx.fill();
+  } else if (ok) {
+    const q = (ph - 0.65) / 0.35;
+    ctx.strokeStyle = '#f9a825'; ctx.lineWidth = 4; ctx.globalAlpha = 1 - q;
+    ctx.beginPath(); ctx.arc(target.x, target.y, 20 + q * 60, 0, 7); ctx.stroke();
+    ctx.globalAlpha = 1;
+    sparkles(target.x, target.y, '#ffd54f');
+  } else {
+    const q = (ph - 0.65) / 0.35;
+    ctx.strokeStyle = 'rgba(158,158,158,.7)'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(target.x - 40 - q * 150, target.y + 60 + q * 40);
+    ctx.lineTo(target.x - 15 - q * 150, target.y + 80 + q * 40);
+    ctx.stroke();
+    ctx.fillStyle = '#4fc3f7';
+    ctx.beginPath(); ctx.arc(target.x + target.r * 0.8, target.y - target.r - 8, 5, 0, 7); ctx.fill();
+  }
+});
+
+/* ============ 8. Fireworks ============ */
+/* correct: rocket bursts into a big colorful firework.
+   wrong: dud — fizzles into a few gray sparks. */
+const fw = { rockets: [], sparks: [] };
+register("Fireworks", (t, w, h, ok) => {
+  if (fw.rockets.length < 2 && Math.random() < 0.03)
+    fw.rockets.push({ x: 100 + Math.random() * (w - 200), y: h, ty: 80 + Math.random() * h * 0.3, v: 6 });
+  for (let i = fw.rockets.length - 1; i >= 0; i--) {
+    const r = fw.rockets[i]; r.y -= r.v;
+    ctx.strokeStyle = 'rgba(255,255,255,.4)';
+    ctx.beginPath(); ctx.moveTo(r.x, r.y + 45); ctx.lineTo(r.x, r.y); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(r.x, r.y, 4, 0, 7); ctx.fill();
+    if (r.y <= r.ty) {
+      fw.rockets.splice(i, 1);
+      if (ok) {
+        const col = PALETTE[(Math.random() * PALETTE.length) | 0];
+        for (let k = 0; k < 40; k++) {
+          const a = Math.random() * 7, v = 1 + Math.random() * 3;
+          fw.sparks.push({ x: r.x, y: r.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, col, g: 0.03, dl: 0.015 });
+        }
+      } else {
+        for (let k = 0; k < 8; k++) {
+          const a = -Math.PI / 2 + (Math.random() - 0.5) * 2;
+          fw.sparks.push({ x: r.x, y: r.y, vx: Math.cos(a) * 0.8, vy: Math.sin(a) * 0.4, life: 0.6, col: GRAY, g: 0.1, dl: 0.04 });
+        }
+      }
+    }
+  }
+  for (let i = fw.sparks.length - 1; i >= 0; i--) {
+    const p = fw.sparks[i];
+    p.x += p.vx; p.y += p.vy; p.vy += p.g; p.life -= p.dl;
+    if (p.life <= 0) { fw.sparks.splice(i, 1); continue; }
+    ctx.globalAlpha = p.life; ctx.fillStyle = p.col;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+});
+
+/* ============ 9. Jumping Fish & Star ============ */
+/* correct: fish leaps out and catches the star.
+   wrong: fish's arc falls short, star stays, splash, sad fish. */
+register("Jumping Fish & Star", (t, w, h, ok) => {
+  const wl = h * 0.6, cyc = (t * 0.4) % 1;
+  ctx.fillStyle = 'rgba(33,150,243,.15)'; ctx.fillRect(0, wl, w, h - wl);
+  ctx.strokeStyle = '#2196f3'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(0, wl); ctx.lineTo(w, wl); ctx.stroke();
+
+  const eaten = ok && cyc > 0.5;
+  if (!eaten) {
+    const wobY = ok ? 0 : Math.sin(t * 6) * 6;
+    star4(w / 2, 110 + wobY, 18, ok ? '#ffc107' : GRAY);
+  }
+  const x = w / 2 - 260 + 520 * cyc;
+  const y = wl + 30 - (ok ? 330 : 160) * Math.sin(cyc * Math.PI);
+  const tilt = -Math.cos(cyc * Math.PI) * 0.5;
+  drawFish(x, y, tilt, ok, ok && 0.3 < cyc && cyc < 0.7);
+  if (cyc < 0.15 || cyc > 0.85) {
+    ctx.strokeStyle = 'rgba(33,150,243,.7)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, wl + 6, 20 + Math.sin(t * 20) * 6, Math.PI, 0); ctx.stroke();
+  }
+  if (ok) sparkles(w / 2, 90, '#ffd54f');
+});
+
+/* ============ 10. Bubbles ============ */
+/* correct: bubbles rise and pop into celebratory bursts.
+   wrong: bubbles escape off the top, none popped. */
+const bubbles = [];
+for (let i = 0; i < 10; i++)
+  bubbles.push({ x: Math.random(), y: Math.random(), r: 14 + Math.random() * 26, v: 0.012 + Math.random() * 0.02, c: PALETTE[i % PALETTE.length], pop: 0, px: 0, py: 0 });
+register("Popping Bubbles", (t, w, h, ok) => {
+  const popLine = h * 0.3;
+  for (const b of bubbles) {
+    if (b.pop > 0) {
+      b.pop -= 0.05;
+      if (b.pop <= 0) { b.y = 1.1; b.x = Math.random(); b.pop = 0; }
+      ctx.strokeStyle = b.c; ctx.lineWidth = 3; ctx.globalAlpha = b.pop;
+      ctx.beginPath(); ctx.arc(b.px, b.py, b.r * (1 + (1 - b.pop) * 1.5), 0, 7); ctx.stroke();
+      ctx.globalAlpha = 1;
+      star4(b.px, b.py, 8 * b.pop + 3, '#ffd54f');
+      continue;
+    }
+    b.y -= b.v;
+    const x = b.x * w + Math.sin(t * 2 + b.r) * 15, y = b.y * h;
+    if (ok && y < popLine) { b.pop = 1; b.px = x; b.py = y; continue; }
+    if (!ok && y < -40) { b.y = 1.1; b.x = Math.random(); continue; }
+    ctx.fillStyle = (ok ? b.c : GRAY) + '80';
+    ctx.beginPath(); ctx.arc(x, y, b.r, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x, y, b.r, 0, 7); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.beginPath(); ctx.arc(x - b.r * 0.3, y - b.r * 0.3, b.r * 0.15, 0, 7); ctx.fill();
+  }
+});
+
+/* ============ playback machinery ============ */
+let current = 0, mode = true, startTime = performance.now(), cycleStart = startTime, running = true;
+
+function draw(now) {
+  if (!running) { requestAnimationFrame(draw); return; }
+  const t = now / 1000 * parseFloat(speedInput.value);
+  if (loopAllBox.checked && now - cycleStart > 5000) {
+    cycleStart = now;
+    current = (current + 1) % ANIMS.length;
+    mode = !mode;
+    highlight();
+  }
+  const anim = ANIMS[current];
+  ctx.fillStyle = anim.name === "Fireworks" ? '#0d1440' : '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  label.innerHTML = `${current}. <span style="color:#ffd54f">${anim.name}</span> — ${mode ? '<span style="color:#4caf50">✅ correct answer</span>' : '<span style="color:#f44336">❌ wrong answer</span>'}`;
+  anim.fn(t, canvas.width, canvas.height, mode);
+  requestAnimationFrame(draw);
+}
+
+const controls = document.getElementById('controls');
+ANIMS.forEach((a, i) => {
+  const b = document.createElement('button');
+  b.textContent = i + '. ' + a.name;
+  b.onclick = () => { current = i; loopAllBox.checked = false; highlight(); };
+  controls.appendChild(b);
+});
+const randBtn = document.createElement('button');
+randBtn.id = 'randomBtn';
+randBtn.textContent = '🎲 Random Pick (anim + outcome)';
+randBtn.onclick = () => {
+  let i; do { i = (Math.random() * ANIMS.length) | 0; } while (i === current);
+  current = i; mode = Math.random() < 0.5; loopAllBox.checked = false; highlight();
+};
+controls.appendChild(randBtn);
+
+const okBtn = document.getElementById('okBtn'), noBtn = document.getElementById('noBtn');
+okBtn.onclick = () => { mode = true; loopAllBox.checked = false; highlight(); };
+noBtn.onclick = () => { mode = false; loopAllBox.checked = false; highlight(); };
+
+function highlight() {
+  [...controls.children].forEach((b, i) => b.classList.toggle('active', i === current && b !== randBtn));
+  okBtn.classList.toggle('active', mode);
+  noBtn.classList.toggle('active', !mode);
+}
+highlight();
+canvas.addEventListener('click', () => { running = !running; });
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
