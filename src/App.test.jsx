@@ -11,6 +11,13 @@ vi.mock('react-confetti', () => ({
     default: () => createElement('div', { 'data-testid': 'confetti' }),
 }));
 
+// Pin the randomly-picked animation theme so the finale tests are
+// deterministic (they assert the space theme's messages).
+vi.mock('./animationThemes', async (importOriginal) => {
+    const actual = await importOriginal();
+    return { ...actual, pickThemeId: () => 'space' };
+});
+
 const RECORDS_KEY = 'brza-matematika-records';
 const SOUND_KEY = 'brza-matematika-sound';
 
@@ -528,6 +535,7 @@ describe('test completion and records', () => {
             timeTaken: expect.any(Number),
             bestStreak: 10,
             incorrectAnswers: [],
+            theme: null, // classic version has no animation theme
         });
         expect(records[0].completedAt).toEqual(expect.any(String));
     });
@@ -607,6 +615,17 @@ describe('space version', () => {
         startTest({ version: /svemirska/i });
         await finishCountdown(space.container);
         expect(space.container.querySelector('canvas.answer-animation')).not.toBeNull();
+    });
+
+    test('the test header shows the randomly-picked theme label', async () => {
+        const { container } = render(<App />);
+        startTest({ version: /svemirska/i });
+        await finishCountdown(container);
+        expect(screen.getByText(/svemirski napad/i)).toBeInTheDocument();
+        // the space version stores its theme in the record
+        await completeTest(container, { alreadyRunning: true });
+        const records = readRecords();
+        expect(records[records.length - 1].theme).toBe('space');
     });
 
     test('a perfect test destroys the fortress, then shows the results', async () => {

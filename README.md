@@ -9,12 +9,21 @@ Prijavite grešku: mita.cokic@gmail.com
 
 - **Klasična verzija** — originalna aplikacija: samo tekst povratne informacije,
   bez animacije i zvuka.
-- **Svemirska verzija 🚀** — proceduralna animacija odgovora: brod/avion/zmaj
-  proleti i bombarduje tvrđavu. Tačan odgovor = pogodak koji oštećuje tvrđavu
-  (pukotine na 2, kule padaju na 4/6/8, deseti pogodak = rušenje tvrđave i
-  finale). Netačan odgovor = promašaj koji odražava grešku (prevelik odgovor
-  preletava, premali pada pre tvrđave, veća greška = veći promašaj). Zvuk je
-  sintetizovan u WebAudio-u (bez fajlova) i može se isključiti dugmetom 🔊.
+- **Svemirska verzija 🚀** — proceduralna animacija odgovora. Svaki test
+  slučajno bira jednu od ČETIRI teme:
+  - 🚀 **Svemirski napad** — brod/avion/zmaj bombarduje tvrđavu (pukotine na 3,
+    kule padaju na 5/7/9, deseti pogodak = rušenje tvrđave)
+  - 🛠️ **Gradimo raketu** — dron donosi delove rakete; tačan odgovor = deo se
+    ugrađuje, 10/10 = raketa poleteta
+  - 🧑‍🚒 **Gasimo požar** — kanader gasi plamen po plamen; 10/10 = kuća spašena
+    (duga!)
+  - 🌱 **Baštovan** — oblak zaliva biljku koja raste; 10/10 = cvet procveta
+    (dolazi leptir) — najlakša tema za najmlađe
+
+  Kod svih tema netačan odgovor = promašaj koji odražava grešku (prevelik
+  odgovor preletava, premali pada pre tvrđave, veća greška = veći promašaj).
+  Zvuk je sintetizovan u WebAudio-u (bez fajlova) i može se isključiti
+  dugmetom 🔊. Tema se prikazuje u zaglavlju testa i čuva u istoriji.
 
 ## Pokretanje
 
@@ -35,11 +44,14 @@ npm run test:watch # testovi u watch režimu
 ## Struktura
 
 - `src/MathTasks.jsx` — glavna logika: generisanje zadataka, ocenjivanje, timer,
-  izbor verzije (klasična/svemirska) i finale rušenja tvrđave
-- `src/AnswerAnimation.jsx` — proceduralna animacija odgovora (brod/avion/zmaj,
-  fizika bombe, oštećenje i rušenje tvrđave)
-- `src/sound.js` — proceduralni zvuk (WebAudio): whoosh, zvižduk bombe, eksplozija,
-  promašaj, rušenje
+  izbor verzije i teme (klasična/svemirska) i poruke finala po temi
+- `src/animationThemes.js` — četiri teme animacije (svemirski napad, gradnja
+  rakete, gašenje požara, baštovan) i zajednički motor (let, fizika, čestice,
+  aim-safety ograničenje visine)
+- `src/AnswerAnimation.jsx` — canvas domaćin animacije (DPR, resize, rAF petlja,
+  prefers-reduced-motion)
+- `src/sound.js` — proceduralni zvuk (WebAudio): whoosh, zvižduk, eksplozija,
+  promašaj, pljusak, klik, uspeh, rušenje
 - `src/UserMetricDisplay.jsx` — statistika i istorija testova
 - `src/TaskTypeSelector` — biranje operacija, nivoa i pregled primera zadataka
 - `src/App.jsx` — koren aplikacije

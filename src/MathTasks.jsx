@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import ReactConfetti from 'react-confetti';
 import UserMetricDisplay from './UserMetricDisplay';
 import AnswerAnimation from './AnswerAnimation';
+import { THEMES, pickThemeId } from './animationThemes';
 import { initSound, isMuted, setMuted } from './sound';
 
 // School-aligned levels — the same language parents and teachers use
@@ -202,9 +203,10 @@ function MathTasks() {
     const [feedbackPositive, setFeedbackPositive] = useState(false);
     const [answerAnimation, setAnswerAnimation] = useState(null);
 
-    // Space version (spaceship bombs the fortress) vs classic version.
+    // Space version (themed answer animation) vs classic version.
     const [advancedMode, setAdvancedMode] = useState(false);
-    const [damage, setDamage] = useState(0);       // fortress hits this test
+    const [themeId, setThemeId] = useState('space'); // animation theme per test
+    const [damage, setDamage] = useState(0);       // correct answers this test
     const [showFinale, setShowFinale] = useState(false); // hold the last animation
     const [soundMuted, setSoundMuted] = useState(isMuted);
     const finaleTimerRef = useRef(null);
@@ -256,6 +258,7 @@ function MathTasks() {
             timeTaken,
             incorrectAnswers: finalIncorrectAnswers,
             bestStreak,
+            theme: advancedMode ? themeId : null,
         };
 
         setExamRecords(prevRecords => [...prevRecords, newRecord].slice(-MAX_STORED_RECORDS));
@@ -272,6 +275,7 @@ function MathTasks() {
         setFeedbackPositive(false);
         setAnswerAnimation(null); // don't replay the last answer's animation
         setAdvancedMode(advanced);
+        if (advanced) setThemeId(pickThemeId()); // a random theme per test
         setDamage(0);
         setShowFinale(false);
         if (finaleTimerRef.current) {
@@ -560,7 +564,9 @@ function MathTasks() {
                     {taskCount < 10 ? (
                         <div>
                             <div className="test-top">
-                                <span className="test-title">Brza matematika</span>
+                                <span className="test-title">
+                                    {advancedMode ? THEMES[themeId].label : 'Brza matematika'}
+                                </span>
                                 <span className="task-counter">Zadatak {taskCount + 1} od 10</span>
                                 {streak >= 2 && (
                                     <span className="streak" title="Niz tačnih odgovora">
@@ -580,7 +586,11 @@ function MathTasks() {
                             </div>
 
                             {advancedMode && (
-                                <AnswerAnimation event={answerAnimation} damage={damage} />
+                                <AnswerAnimation
+                                    event={answerAnimation}
+                                    damage={damage}
+                                    themeId={themeId}
+                                />
                             )}
 
                             {/* Worksheet-style equation row. The answer is
@@ -615,11 +625,15 @@ function MathTasks() {
                         <div className="finale">
                             {/* A fresh AnswerAnimation instance replays the
                                 last event: the collapse on a perfect test. */}
-                            <AnswerAnimation event={answerAnimation} damage={damage} />
+                            <AnswerAnimation
+                                event={answerAnimation}
+                                damage={damage}
+                                themeId={themeId}
+                            />
                             <p className="finale-message">
                                 {damage >= 10
-                                    ? 'Tvrđava je srušena! 🎉'
-                                    : 'Tvrđava je preživela ovaj napad! 🏰'}
+                                    ? THEMES[themeId].goalMsg
+                                    : THEMES[themeId].surviveMsg}
                             </p>
                         </div>
                     ) : (

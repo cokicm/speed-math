@@ -159,6 +159,70 @@ export function playDud() {
     }
 }
 
+// Water splash (fire/garden themes)
+export function playSplash() {
+    try {
+        if (!ready()) return;
+        const t0 = audioCtx.currentTime;
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.Q.value = 1;
+        filter.frequency.setValueAtTime(900, t0);
+        filter.frequency.exponentialRampToValueAtTime(300, t0 + 0.25);
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.25, t0);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.3);
+        const src = noise(filter);
+        filter.connect(gain).connect(audioCtx.destination);
+        src.start(t0);
+        src.stop(t0 + 0.35);
+    } catch (error) {
+        /* non-fatal */
+    }
+}
+
+// Short snap/click (rocket part locks into place)
+export function playClick() {
+    try {
+        if (!ready()) return;
+        const t0 = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(900, t0);
+        osc.frequency.exponentialRampToValueAtTime(500, t0 + 0.07);
+        const gain = audioCtx.createGain();
+        gain.gain.setValueAtTime(0.15, t0);
+        gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.1);
+    } catch (error) {
+        /* non-fatal */
+    }
+}
+
+// Little ascending chime for the rescue/growth finales
+export function playSuccess() {
+    try {
+        if (!ready()) return;
+        const t0 = audioCtx.currentTime;
+        [[523.25, 0], [659.25, 0.12], [783.99, 0.24]].forEach(([freq, off]) => {
+            const osc = audioCtx.createOscillator();
+            osc.type = 'sine';
+            osc.frequency.value = freq;
+            const g = audioCtx.createGain();
+            g.gain.setValueAtTime(0.0001, t0 + off);
+            g.gain.exponentialRampToValueAtTime(0.14, t0 + off + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.35);
+            osc.connect(g).connect(audioCtx.destination);
+            osc.start(t0 + off);
+            osc.stop(t0 + off + 0.4);
+        });
+    } catch (error) {
+        /* non-fatal */
+    }
+}
+
 // Fortress collapse: long low rumble with delayed thumps
 export function playCollapse() {
     try {
