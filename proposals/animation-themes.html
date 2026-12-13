@@ -445,6 +445,162 @@ function drawSmallFlower(x, y, k) {
     ctx.beginPath(); ctx.arc(x, y, 2.2, 0, TAU); ctx.fill();
 }
 
+// ---------------- theme: 🎣 Ribolov ----------------
+
+// The lake surface sits higher than the generic ground line — the fish
+// needs room to swim.
+const waterY = () => Math.round(H * 0.62);
+const rodTip = () => ({ x: 90 + 40, y: waterY() - 62 });
+
+// A cast: the hook flies from the rod tip to the target on a solved
+// parabola (the same physics as the fly-by engine, launched from a fixed
+// point instead of a moving vehicle). `miss` shifts the landing point
+// along the cast direction: too big an answer = cast too far past the fish.
+function cast(o) {
+    const rod = rodTip();
+    const T = 1.1;
+    const targetX = o.targetX + (o.miss || 0);
+    const vx = (targetX - rod.x) / T;
+    const vy = (o.targetY - rod.y) / T - 0.5 * 430 * T;
+    const hook = { x: rod.x, y: rod.y, vx, vy, isDead: false };
+    hook.update = (dt) => {
+        hook.vy += 430 * dt;
+        hook.x += hook.vx * dt;
+        hook.y += hook.vy * dt;
+        if (hook.y >= o.targetY) {
+            hook.isDead = true;
+            o.onImpact(hook.x, o.targetY);
+        }
+    };
+    hook.draw = () => {
+        // line from the rod tip to the hook
+        ctx.strokeStyle = 'rgba(38,50,56,0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(rod.x, rod.y);
+        ctx.quadraticCurveTo((rod.x + hook.x) / 2, (rod.y + hook.y) / 2 + 14, hook.x, hook.y);
+        ctx.stroke();
+        ctx.fillStyle = '#b0bec5';
+        ctx.beginPath(); ctx.arc(hook.x, hook.y, 3, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#b0bec5';
+        ctx.beginPath(); ctx.moveTo(hook.x, hook.y); ctx.lineTo(hook.x + 4, hook.y + 5); ctx.stroke();
+    };
+    actors.push(hook);
+}
+
+function drawBoatAndFisher(t) {
+    const wy = waterY();
+    const bx = 90;
+    // hull
+    ctx.fillStyle = '#8d5524';
+    ctx.beginPath();
+    ctx.moveTo(bx - 45, wy - 8); ctx.lineTo(bx + 45, wy - 8);
+    ctx.lineTo(bx + 32, wy + 7); ctx.lineTo(bx - 32, wy + 7);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#6d4c41';
+    ctx.fillRect(bx - 45, wy - 8, 90, 3);
+    // fisherman: head + hat + body
+    ctx.fillStyle = '#546e7a';
+    ctx.beginPath(); ctx.arc(bx - 6, wy - 26, 7, 0, TAU); ctx.fill();
+    ctx.fillRect(bx - 14, wy - 20, 18, 13);
+    ctx.fillStyle = '#ff7043';
+    ctx.beginPath(); ctx.ellipse(bx - 6, wy - 32, 10, 3, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(bx - 6, wy - 31, 5, Math.PI, 0); ctx.fill();
+    // rod
+    ctx.strokeStyle = '#6d4c41'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(bx - 2, wy - 26); ctx.lineTo(bx + 40, wy - 62); ctx.stroke();
+}
+
+function drawBigFish(x, y, t, struggle) {
+    const fast = struggle > 0;
+    const wig = Math.sin(t * (fast ? 26 : 8)) * (fast ? 0.45 : 0.15);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(wig * 0.15);
+    // body (facing the boat, i.e. left)
+    ctx.fillStyle = '#ff8f00';
+    ctx.beginPath(); ctx.ellipse(0, 0, 22, 11, 0, 0, TAU); ctx.fill();
+    // tail
+    ctx.save();
+    ctx.translate(20, 0);
+    ctx.rotate(wig);
+    ctx.fillStyle = '#ff6f00';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(13, -9); ctx.lineTo(13, 9); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    // top fin
+    ctx.fillStyle = '#ff6f00';
+    ctx.beginPath(); ctx.moveTo(-2, -9); ctx.lineTo(6, -16); ctx.lineTo(8, -8); ctx.closePath(); ctx.fill();
+    // scales hint
+    ctx.strokeStyle = 'rgba(255,224,178,0.7)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(-4, 0, 9, -0.9, 0.9); ctx.stroke();
+    ctx.beginPath(); ctx.arc(5, 0, 9, -0.9, 0.9); ctx.stroke();
+    // eye + mouth
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(-13, -3, 3, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#263238';
+    ctx.beginPath(); ctx.arc(-14, -3, 1.5, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#263238';
+    ctx.beginPath(); ctx.moveTo(-22, 2); ctx.lineTo(-18, 4); ctx.stroke();
+    ctx.restore();
+}
+
+function drawFishingLine(t) {
+    const rod = rodTip();
+    if (S.goalDone || S.lifting) return; // drawn by the held-fish helper
+    if (S.hooked) {
+        // taut line from the rod tip to the fish's mouth
+        ctx.strokeStyle = 'rgba(38,50,56,0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(rod.x, rod.y);
+        ctx.quadraticCurveTo((rod.x + S.fishX - 20) / 2, (rod.y + S.fishY) / 2 + 10, S.fishX - 20, S.fishY);
+        ctx.stroke();
+    } else {
+        // idle: a short line with a dangling hook, swinging gently
+        const sw = Math.sin(t * 2) * 3;
+        ctx.strokeStyle = 'rgba(38,50,56,0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(rod.x, rod.y);
+        ctx.quadraticCurveTo(rod.x + 2, rod.y + 16, rod.x + sw, rod.y + 26);
+        ctx.stroke();
+        ctx.fillStyle = '#b0bec5';
+        ctx.beginPath(); ctx.arc(rod.x + sw, rod.y + 28, 2.5, 0, TAU); ctx.fill();
+    }
+}
+
+function drawBobber(b, t) {
+    const wy = waterY();
+    const y = wy + Math.sin(t * 3 + b.x) * 1.5;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(b.x, y, 4, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#e53935';
+    ctx.beginPath(); ctx.arc(b.x, y - 1.5, 4, Math.PI, 0); ctx.fill();
+}
+
+function drawHeldFish(t) {
+    const rod = rodTip();
+    const x = S.holdX, y = S.holdY;
+    // line up to the held fish
+    ctx.strokeStyle = 'rgba(38,50,56,0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(rod.x, rod.y); ctx.lineTo(x, y); ctx.stroke();
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-1.2 + Math.sin(t * 1.5) * 0.08);
+    drawBigFish(0, 0, t, 0);
+    ctx.restore();
+    // dripping water
+    ctx.fillStyle = 'rgba(79,195,247,0.8)';
+    for (let i = 0; i < 3; i++) {
+        const dy = ((t * 45 + i * 18) % 28);
+        ctx.globalAlpha = 1 - dy / 28;
+        ctx.beginPath(); ctx.arc(x - 6 + i * 7, y + 24 + dy, 2, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+}
+
 // ---------------- theme registry ----------------
 
 const themes = {};
@@ -718,6 +874,151 @@ themes.fire = {
     },
 };
 
+themes.fishing = {
+    label: '🎣 Ribolov',
+    desc: '✅ Udica pogodi ribu — privuče je korak bliže čamcu · ❌ Bacak padne pored (plutka ostaje na vodi) · 🔁 Velika riba se približava čamcu iz zadatka u zadatak · 🎯 Riba je izvučena iz vode!',
+    reset() {
+        S.bobbers = []; S.goalDone = false; S.hooked = false; S.lifting = false;
+        S.fishX = null; S.fishY = 0; S.struggle = 0; S.time = 0; S.castLock = false;
+        S.holdX = 0; S.holdY = 0;
+    },
+    tick(dt) {
+        S.time += dt;
+        S.struggle = Math.max(0, S.struggle - dt);
+        const wy = waterY();
+        const boatX = 90;
+        let target;
+        if (S.castLock) {
+            target = S.fishX; // frozen while the hook is in the air
+        } else if (S.hooked) {
+            // every hit reels the fish a step closer to the boat
+            const farX = Math.min(W * 0.72, W - 90);
+            target = boatX + 80 + (farX - boatX - 80) * (1 - Math.min(hits, 10) / 10);
+        } else {
+            target = Math.min(W * 0.72, W - 90) + Math.sin(S.time * 0.5) * 40;
+        }
+        if (S.fishX === null) S.fishX = target;
+        if (!S.goalDone && !S.lifting) S.fishX += (target - S.fishX) * Math.min(1, dt * 2.5);
+        S.fishY = wy + 10 + Math.sin(S.time * 2) * 3;
+    },
+    backdrop(t) {
+        const wy = waterY();
+        // sky
+        const g = ctx.createLinearGradient(0, 0, 0, wy);
+        g.addColorStop(0, '#81d4fa'); g.addColorStop(1, '#e1f5fe');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, wy);
+        // sun
+        ctx.fillStyle = '#ffee58';
+        ctx.beginPath(); ctx.arc(W - 70, 50, 16, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,238,88,0.7)'; ctx.lineWidth = 2;
+        for (let i = 0; i < 8; i++) {
+            const a = t * 0.3 + i * TAU / 8;
+            ctx.beginPath();
+            ctx.moveTo(W - 70 + Math.cos(a) * 20, 50 + Math.sin(a) * 20);
+            ctx.lineTo(W - 70 + Math.cos(a) * 26, 50 + Math.sin(a) * 26);
+            ctx.stroke();
+        }
+        // drifting clouds
+        drawCloud((t * 10) % (W + 80) - 40, 40, 0.8);
+        // distant hills
+        ctx.fillStyle = '#a5d6a7';
+        ctx.beginPath(); ctx.ellipse(W * 0.25, wy + 4, 90, 26, 0, Math.PI, 0); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(W * 0.8, wy + 4, 110, 20, 0, Math.PI, 0); ctx.fill();
+        // water
+        const w = ctx.createLinearGradient(0, wy, 0, H);
+        w.addColorStop(0, '#4fc3f7'); w.addColorStop(1, '#0277bd');
+        ctx.fillStyle = w; ctx.fillRect(0, wy, W, H - wy);
+        ctx.strokeStyle = '#0288d1'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, wy); ctx.lineTo(W, wy); ctx.stroke();
+        // waves
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 1;
+        for (let row = 0; row < 3; row++) {
+            ctx.beginPath();
+            for (let x = 0; x <= W; x += 12) {
+                ctx.lineTo(x, wy + 16 + row * 16 + Math.sin(x * 0.05 + t * 1.5 + row * 2) * 2);
+            }
+            ctx.stroke();
+        }
+    },
+    drawState(t) {
+        drawBoatAndFisher(t);
+        S.bobbers.forEach((b) => drawBobber(b, t));
+        if (S.goalDone || S.lifting) {
+            drawHeldFish(t);
+        } else {
+            drawFishingLine(t);
+            drawBigFish(S.fishX, S.fishY, t, S.struggle);
+            // bubbles rising near the fish
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            for (let i = 0; i < 3; i++) {
+                const phase = (t * 12 + i * 9) % 26;
+                ctx.globalAlpha = 1 - phase / 26;
+                ctx.beginPath();
+                ctx.arc(S.fishX + 24 + i * 7, S.fishY + 10 - phase, 1.5 + (i % 2), 0, TAU);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+        }
+    },
+    playHit() {
+        S.castLock = true;
+        cast({
+            targetX: S.fishX, targetY: S.fishY,
+            onImpact: (x, y) => {
+                burst(x, y, ['#b3e5fc', '#e1f5fe', '#4fc3f7'], 14, 130, true);
+                S.struggle = 1;
+                S.hooked = true;
+                busy = false;
+                advanceHit();
+            },
+        });
+    },
+    playMiss() {
+        S.castLock = true;
+        cast({
+            targetX: S.fishX, targetY: S.fishY,
+            miss: (Math.random() < 0.5 ? -1 : 1) * rand(55, 100),
+            onImpact: (x, y) => {
+                burst(x, y, ['#b3e5fc', '#4fc3f7'], 12, 110, true);
+                S.bobbers.push({ x });
+                S.struggle = 0.5; // an annoyed tail flick
+                busy = false;
+            },
+        });
+    },
+    playGoal() {
+        const a = { t: 0, isDead: false };
+        a.update = (dt) => {
+            a.t += dt;
+            if (a.t < 0.8) {
+                // last struggle at the boat
+                S.struggle = 1;
+                if (Math.random() < 0.5) {
+                    burst(S.fishX + rand(-15, 15), waterY() + rand(0, 6), ['#e1f5fe', '#4fc3f7'], 6, 90, true);
+                }
+            } else if (a.t < 1.6) {
+                // hoist: the fish arcs out of the water toward above the fisherman
+                S.lifting = true;
+                const u = (a.t - 0.8) / 0.8;
+                S.holdX = S.fishX + (90 - S.fishX) * u;
+                S.holdY = S.fishY + (waterY() - 88 - S.fishY) * u - Math.sin(u * Math.PI) * 30;
+                if (Math.random() < 0.6) {
+                    burst(S.holdX + rand(-8, 8), S.holdY + rand(0, 10), ['#b3e5fc', '#4fc3f7'], 3, 60, true);
+                }
+            } else {
+                S.goalDone = true;
+                S.holdX = 90;
+                S.holdY = waterY() - 88;
+                a.isDead = true;
+                S.goalMsg = 'Riba je ulovljena! 🎣';
+                updateStatus();
+            }
+        };
+        a.draw = () => {};
+        actors.push(a);
+    },
+};
+
 themes.garden = {
     label: '🌱 Baštovan',
     desc: '✅ Oblak zalije biljku koja poraste · ❌ Voda padne pored — nikne korov · 🔁 Biljka raste iz zadatka u zadatak (10 faza: izdanak → stablo → listovi → pupoljak) · 🎯 Cvet procveta i doleće leptir!',
@@ -833,7 +1134,7 @@ function selectTheme(id) {
     resetScene();
 }
 
-['space', 'rocket', 'fire', 'garden'].forEach((id) => {
+['space', 'rocket', 'fire', 'fishing', 'garden'].forEach((id) => {
     const b = document.createElement('button');
     b.textContent = themes[id].label;
     b.dataset.id = id;

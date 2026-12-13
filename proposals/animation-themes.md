@@ -50,6 +50,32 @@ this architecture, so porting a chosen theme into the app is mechanical.
 | "Not quite" | Tvrđava je preživela | Raketa nije spremna | Požar nije ugašen | Cvet nije procvetao |
 | Mood | destruction (current) | construction | rescue | growth — best for the youngest |
 
+### 🎣 Ribolov (Upeci veliku ribu) — proposed addition
+
+The fishing theme inverts the shared skeleton: instead of an aerial drop,
+the payload is a **cast** — the same solved-parabola physics launched from a
+fixed point (the rod tip) instead of a moving vehicle. "Miss mirrors the
+error" maps naturally onto cast accuracy.
+
+- **Scene**: a lake, a rowboat with the fisherman on the left, and THE BIG
+  FISH patrolling near the center — the fish itself is the progress object
+- **✅ Correct**: the cast lands on the fish → splash, hooked, and it is
+  reeled one step closer to the boat
+- **❌ Incorrect**: the cast lands short/long of the fish (mirroring the
+  error) → the red-white **bobber stays floating** on the water (the
+  persistent scar); the fish flicks its tail, annoyed
+- **🔁 Progress**: the fish is visibly dragged closer to the boat hit by
+  hit; the line shortens and the struggle grows — kids can watch the catch
+  coming
+- **🎯 Goal (10/10)**: the fish fights at the boat, then the fisherman
+  hoists it out of the water in a spray arc and holds it up — "Riba je
+  ulovljena! 🎣"; imperfect tests end with "Riba je pobegla… 🐟"
+- **Sounds**: reuses existing ones — whoosh (cast), splash (landing),
+  click (reel tug), success chime (finale); nothing new needed
+- **Integration**: the theme implements its own beat actor (the cast)
+instead of the shared fly-by — the createScene API already supports this;
+porting is mechanical
+
 ## Integration sketch (when approved)
 
 - `startExercise` picks a random theme (advanced version only) and passes it
@@ -63,7 +89,8 @@ this architecture, so porting a chosen theme into the app is mechanical.
 ## Demo
 
 Open `proposals/animation-themes.html` in any browser (no build, no
-dependencies). Tabs switch themes; buttons trigger each story beat:
+dependencies). Tabs switch themes (including the proposed 🎣 Ribolov);
+buttons trigger each story beat:
 
 - **✅ Tačan odgovor** — plays the hit beat and advances the progress state
 - **❌ Netačan odgovor** — plays the miss beat
