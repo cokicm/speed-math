@@ -461,6 +461,9 @@ const bucketHeld = () => ({ x: 90, rimY: waterY() - 80 });
 // point instead of a moving vehicle). `miss` shifts the landing point
 // along the cast direction: too big an answer = cast too far past the fish.
 function cast(o) {
+    // While a cast (and the follow-up reel) is in the air, the rod is busy:
+    // no idle dangling line may be drawn next to the cast line.
+    S.casts = (S.casts || 0) + 1;
     const rod = rodTip();
     const T = 1.1;
     const targetX = o.targetX + (o.miss || 0);
@@ -599,6 +602,7 @@ function reelIn(target, x, y) {
         if (u >= 1) {
             target.caught = true;
             a.isDead = true;
+            S.casts = Math.max(0, (S.casts || 1) - 1); // rod free again
             burst(end.x, end.y + 6, ['#b3e5fc', '#4fc3f7'], 6, 60, true);
             advanceHit();
         }
@@ -948,7 +952,7 @@ themes.fishing = {
     label: '🎣 Ribolov',
     desc: '✅ Riba zagrize udicu — ribič je izvuče iz vode i kofa se puni · ❌ Riba ignoriše mamac (plutka ostaje na vodi) · 🔁 U reci pliva 10 riba: svaki tačan odgovor jednu izvadi · 🎯 Puna kofa — sve ribe su ulovljene!',
     reset() {
-        S.bobbers = []; S.goalDone = false; S.lift = 0; S.time = 0;
+        S.bobbers = []; S.goalDone = false; S.lift = 0; S.time = 0; S.casts = 0;
         S.fishes = makeFishes();
     },
     tick(dt) {
@@ -1029,7 +1033,7 @@ themes.fishing = {
                 ctx.beginPath(); ctx.arc(bp.x - 6 + i * 7, y + 16 + dy, 2, 0, TAU); ctx.fill();
             }
             ctx.globalAlpha = 1;
-            drawDanglingLine(t);
+            if (!S.casts) drawDanglingLine(t);
             return;
         }
         // the bucket on the deck (rises during the finale hoist)
@@ -1037,7 +1041,7 @@ themes.fishing = {
         const bx = bucketDeck().x + (bucketHeld().x - bucketDeck().x) * lift;
         const rimY = bucketDeck().rimY + (bucketHeld().rimY - bucketDeck().rimY) * lift;
         drawBucketWithCatch(bx, rimY, Math.min(hits, 10), lift > 0);
-        drawDanglingLine(t);
+        if (!S.casts) drawDanglingLine(t);
     },
     playHit() {
         const alive = aliveFishes();
@@ -1066,6 +1070,7 @@ themes.fishing = {
             targetX: p.x, targetY: p.y,
             miss: (Math.random() < 0.5 ? -1 : 1) * rand(50, 90),
             onImpact: (x, y) => {
+                S.casts = Math.max(0, (S.casts || 1) - 1); // rod free again
                 burst(x, y, ['#b3e5fc', '#4fc3f7'], 12, 110, true);
                 S.bobbers.push({ x });
                 // the nearest fish turns away — it ignores the bait
