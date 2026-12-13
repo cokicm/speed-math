@@ -640,6 +640,20 @@ describe('space version', () => {
         expect(screen.getByText(/test je završen/i)).toBeInTheDocument();
     });
 
+    test('a correct final answer after an earlier mistake does NOT play the triumphant goal', async () => {
+        // 9/10 with a mid-test miss: the last answer is correct, but the
+        // test is imperfect — the fortress must NOT collapse.
+        const { container } = render(<App />);
+        await completeTest(container, { version: /svemirska/i, wrongTasks: new Set([3]) });
+
+        expect(screen.getByText(/tvrđava je preživela ovaj napad!/i)).toBeInTheDocument();
+        expect(screen.queryByText(/tvrđava je srušena!/i)).toBeNull();
+        expect(screen.queryByTestId('confetti')).toBeNull();
+
+        await act(async () => { vi.advanceTimersByTime(4500); });
+        expect(screen.getByText(/test je završen/i)).toBeInTheDocument();
+    });
+
     test('a missed final answer leaves the fortress standing', async () => {
         const { container } = render(<App />);
         await completeTest(container, { version: /svemirska/i, wrongTasks: new Set([9]) });

@@ -179,14 +179,26 @@ export function createScene({ ctx, width, height }) {
             this.popT = 0;
             if (event.final) {
                 this.delay(0.45, () => this.theme.playGoal(this));
+            } else if (event.failed && this.theme.playFail) {
+                // the test is over and imperfect: let the part settle, then
+                // the theme plays its failure finale (the rocket trips over)
+                this.delay(0.8, () => this.theme.playFail(this));
             }
         },
 
         playEvent(event) {
             if (!this.theme) return;
             this.hits = event.preDamage || 0;
-            if (event.correct) this.theme.playHit(this, event);
-            else this.theme.playMiss(this, event);
+            if (event.correct) {
+                this.theme.playHit(this, event);
+            } else {
+                this.theme.playMiss(this, event);
+                if (event.failed && this.theme.playFail) {
+                    // the test is over and imperfect: the failure finale
+                    // follows the last miss
+                    this.delay(2.0, () => this.theme.playFail(this));
+                }
+            }
         },
 
         frame(now) {
@@ -1115,6 +1127,16 @@ export const THEMES = {
                 drawCrate(ctx, 0, -6);
                 ctx.restore();
             });
+            if (scene.S.tripRot !== undefined) {
+                // imperfect test: the half-built rocket tripped onto its side
+                ctx.save();
+                ctx.translate(scene.CX, scene.groundY);
+                ctx.rotate(scene.S.tripRot);
+                ctx.translate(-scene.CX, -scene.groundY);
+                rocketParts(scene).slice(0, Math.min(scene.hits, 10)).forEach((p) => p.draw());
+                ctx.restore();
+                return;
+            }
             if (scene.S.goalDone) {
                 ctx.fillStyle = '#4caf50';
                 ctx.beginPath();
@@ -1172,7 +1194,32 @@ export const THEMES = {
             });
         },
 
+        // The failure finale: the test ended imperfect, the rocket is
+        // missing parts, loses balance and trips onto its side (an
+        // accelerating fall around its base with a dust thud on landing).
+        playFail(scene) {
+            const dir = Math.random() < 0.5 ? -1 : 1;
+            scene.S.tripRot = 0;
+            const a = { t: 0, isDead: false, thudded: false };
+            a.update = (dt) => {
+                a.t += dt;
+                const u = Math.min(1, a.t / 0.7);
+                scene.S.tripRot = ((dir * Math.PI) / 2) * u * u; // accelerating fall
+                if (u >= 1 && !a.thudded) {
+                    a.thudded = true;
+                    scene.shake = 6;
+                    playDud();
+                    scene.burst(scene.CX + dir * 80, scene.groundY - 4, ['#d7ccc8', '#bcaaa4', '#a1887f'], 10, 90, true);
+                }
+                if (a.t > 1.4) a.isDead = true;
+            };
+            a.draw = () => {}; // drawState renders the tripping rocket via S.tripRot
+            scene.actors.push(a);
+        },
+
         playGoal(scene) {
+            // (playGoal only fires on a genuinely perfect test — event.final
+            // requires preDamage 9 — so the rocket here is fully built.)
             scene.S.launching = true;
             const a = { t: 0, vy: 0, lift: 0, isDead: false, fired: false };
             a.update = (dt) => {
@@ -1211,7 +1258,8 @@ export const THEMES = {
                 const { ctx } = scene;
                 ctx.save();
                 ctx.translate(0, -a.lift);
-                rocketParts(scene).forEach((p) => p.draw());
+                // defensive: only the parts that were actually built
+                rocketParts(scene).slice(0, Math.min(scene.hits, 10)).forEach((p) => p.draw());
                 ctx.restore();
                 if (a.t < 0.8) {
                     const fl = 10 + Math.random() * 8;

@@ -434,11 +434,17 @@ function MathTasks() {
         // mirror the error (too big overshoots, too small falls short).
         const preDamage = damage;
         const finalTask = taskCount === 9;
+        // The triumphant goal fires only on a GENUINELY perfect test — the
+        // final answer completes 10/10. Otherwise the test is over and the
+        // theme plays its failure finale (the rocket trips over) or simply
+        // shows the unfinished scene.
+        const perfect = isCorrect && preDamage === 9;
         setAnswerAnimation({
             correct: isCorrect,
             diff: Number(userAnswer) - correctAnswer,
             id: Date.now(),
-            final: finalTask && isCorrect,
+            final: finalTask && perfect,
+            failed: finalTask && !perfect,
             preDamage,
         });
         if (isCorrect) setDamage(preDamage + 1);
@@ -469,7 +475,7 @@ function MathTasks() {
                 if (finaleTimerRef.current) clearTimeout(finaleTimerRef.current);
                 finaleTimerRef.current = setTimeout(
                     () => setShowFinale(false),
-                    isCorrect ? 5500 : 3500
+                    perfect ? 5500 : (typeof THEMES[themeId].playFail === 'function' ? 5200 : 3500)
                 );
             }
         }

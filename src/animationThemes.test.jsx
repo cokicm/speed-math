@@ -90,6 +90,45 @@ describe('theme: rocket (specifics)', () => {
         expect(scene.S.fallen.length).toBe(2);
         expect(scene.hits).toBe(0);
     });
+
+    test('an imperfect test trips the rocket onto its side instead of launching (correct final answer)', () => {
+        const scene = createScene({ ctx, width: 640, height: 300 });
+        scene.setTheme(THEMES.rocket);
+
+        // 8 correct so far, final answer correct but the test has a miss:
+        // no triumphant goal, the rocket falls over
+        scene.playEvent({ correct: true, diff: 0, preDamage: 8, failed: true });
+        stepScene(scene, 5); // hit beat, then the fail finale follows
+
+        expect(scene.hits).toBe(9);
+        expect(scene.S.goalDone).toBe(false);        // never launched...
+        expect(scene.S.launching).toBe(false);
+        expect(scene.S.tripRot).not.toBeUndefined(); // ...it tripped instead
+        expect(Math.abs(Math.abs(scene.S.tripRot) - Math.PI / 2)).toBeLessThan(0.01); // on its side
+        expect(scene.idle()).toBe(true);
+    });
+
+    test('an imperfect test trips the rocket after a wrong final answer too', () => {
+        const scene = createScene({ ctx, width: 640, height: 300 });
+        scene.setTheme(THEMES.rocket);
+
+        scene.playEvent({ correct: false, diff: 2, preDamage: 7, failed: true });
+        stepScene(scene, 6);
+        expect(scene.S.goalDone).toBe(false);
+        expect(scene.S.launching).toBe(false);
+        expect(Math.abs(Math.abs(scene.S.tripRot) - Math.PI / 2)).toBeLessThan(0.01);
+        expect(scene.idle()).toBe(true);
+    });
+
+    test('a perfect test still launches (no trip)', () => {
+        const scene = createScene({ ctx, width: 640, height: 300 });
+        scene.setTheme(THEMES.rocket);
+
+        scene.playEvent({ correct: true, diff: 0, preDamage: 9, final: true });
+        stepScene(scene, 8);
+        expect(scene.S.goalDone).toBe(true);
+        expect(scene.S.tripRot).toBeUndefined();
+    });
 });
 
 describe('theme: fishing (specifics)', () => {
