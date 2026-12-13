@@ -114,6 +114,36 @@ describe('theme: fishing (specifics)', () => {
         expect(scene.S.casts).toBe(0);
     });
 
+    test('the finale replay shows a river consistent with the hit count — empty after the win', () => {
+        // What the finale does: a FRESH scene replays the final event
+        // (preDamage 9, final). The river must start with exactly one
+        // fish, and it must STAY empty after the winning catch and goal.
+        const scene = createScene({ ctx, width: 640, height: 300 });
+        scene.setTheme(THEMES.fishing);
+
+        scene.playEvent({ correct: true, diff: 0, preDamage: 9, final: true });
+        expect(scene.S.fishes.filter((f) => !f.caught).length).toBe(1);
+
+        stepScene(scene, 4); // the winning cast, bite and reel
+        expect(scene.hits).toBe(10);
+        expect(scene.S.fishes.filter((f) => !f.caught).length).toBe(0);
+
+        stepScene(scene, 8); // the bucket-hoist goal plays out
+        expect(scene.S.goalDone).toBe(true);
+        expect(scene.S.fishes.filter((f) => !f.caught).length).toBe(0); // no "new" fish
+    });
+
+    test('a missed final answer also replays on a consistent river', () => {
+        const scene = createScene({ ctx, width: 640, height: 300 });
+        scene.setTheme(THEMES.fishing);
+
+        scene.playEvent({ correct: false, diff: 2, preDamage: 7, final: false });
+        expect(scene.S.fishes.filter((f) => !f.caught).length).toBe(3);
+        stepScene(scene, 6);
+        expect(scene.hits).toBe(7);
+        expect(scene.S.fishes.filter((f) => !f.caught).length).toBe(3);
+    });
+
     test('a resize mid-test keeps the river and bucket consistent', () => {
         const scene = createScene({ ctx, width: 640, height: 300 });
         scene.setTheme(THEMES.fishing);

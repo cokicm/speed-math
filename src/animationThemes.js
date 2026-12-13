@@ -812,6 +812,22 @@ function fishingAlive(scene) {
     return scene.S.fishes.filter((f) => !f.caught && !f.inFlight);
 }
 
+// The river must mirror the hit count. The finale remounts the canvas and
+// REPLAYS the final event on a fresh scene, which starts with 10 live fish
+// regardless of the hits already scored — so a winning replay would show a
+// river full of "new" fish. The fix is count-based: retire surplus live
+// fish (from the front, keeping the far ones for a long final cast). It
+// never resurrects or swaps identities, so during a normal run — where
+// each catch commits exactly one fish — it is a no-op.
+function fishingSyncRiver(scene) {
+    const wantAlive = 10 - Math.min(scene.hits, 10);
+    const alive = scene.S.fishes.filter((f) => !f.caught && !f.inFlight);
+    const surplus = alive.length - wantAlive;
+    for (let k = 0; k < surplus; k++) {
+        alive[k].caught = true;
+    }
+}
+
 // The fish bites, then the fisherman reels it out of the water along an
 // arc and it lands in the bucket. The catch commits when it lands.
 function reelInFishing(scene, target, event, x, y) {
@@ -1537,6 +1553,7 @@ export const THEMES = {
         },
 
         playHit(scene, event) {
+            fishingSyncRiver(scene);
             const alive = fishingAlive(scene);
             if (alive.length === 0) return;
             // pick a fish, freeze it while the cast is in the air
@@ -1559,6 +1576,7 @@ export const THEMES = {
         },
 
         playMiss(scene, event) {
+            fishingSyncRiver(scene);
             const alive = fishingAlive(scene);
             const ref = alive.length ? alive[Math.floor(Math.random() * alive.length)] : null;
             const p = ref ? fishPosOf(scene, ref) : { x: scene.CX, y: fishingWaterY(scene) + 20 };
