@@ -68,6 +68,66 @@ Object.values(THEMES).forEach((theme) => {
     });
 });
 
+describe('theme: fishing (specifics)', () => {
+    test('the rod is busy during a cast+reel and free afterwards (no double line)', () => {
+        const scene = createScene({ ctx, width: 640, height: 300 });
+        scene.setTheme(THEMES.fishing);
+
+        scene.playEvent({ correct: true, diff: 0, preDamage: 0, final: false });
+        stepScene(scene, 0.3); // mid-cast
+        expect(scene.S.casts).toBe(1); // dangling line suppressed
+        stepScene(scene, 1.0); // impact, reel in progress
+        expect(scene.S.casts).toBe(1); // still pulling — still suppressed
+        stepScene(scene, 2.0); // fish landed in the bucket
+        expect(scene.S.casts).toBe(0); // dangling line is back
+        expect(scene.hits).toBe(1);
+    });
+
+    test('each catch removes exactly one fish from the river and adds a tail to the bucket', () => {
+        const scene = createScene({ ctx, width: 640, height: 300 });
+        scene.setTheme(THEMES.fishing);
+
+        for (let i = 0; i < 3; i++) {
+            scene.playEvent({ correct: true, diff: 0, preDamage: i, final: false });
+            stepScene(scene, 4);
+            const inRiver = scene.S.fishes.filter((f) => !f.caught).length;
+            expect(inRiver).toBe(10 - (i + 1));
+        }
+        expect(scene.hits).toBe(3);
+    });
+
+    test('misses leave floating bobbers, never catch, and a fish ignores the bait', () => {
+        const scene = createScene({ ctx, width: 640, height: 300 });
+        scene.setTheme(THEMES.fishing);
+
+        scene.playEvent({ correct: false, diff: 4, preDamage: 0 });
+        stepScene(scene, 0.3);
+        expect(scene.S.casts).toBe(1);
+        stepScene(scene, 1.2); // just past the impact
+        expect(scene.S.bobbers.length).toBe(1);
+        expect(scene.S.fishes.filter((f) => f.turnT > 0).length).toBe(1); // ignoring the bait
+        scene.playEvent({ correct: false, diff: -4, preDamage: 0 });
+        stepScene(scene, 4);
+        expect(scene.S.bobbers.length).toBe(2);
+        expect(scene.hits).toBe(0);
+        expect(scene.S.fishes.filter((f) => f.caught).length).toBe(0);
+        expect(scene.S.casts).toBe(0);
+    });
+
+    test('a resize mid-test keeps the river and bucket consistent', () => {
+        const scene = createScene({ ctx, width: 640, height: 300 });
+        scene.setTheme(THEMES.fishing);
+        scene.playEvent({ correct: true, diff: 0, preDamage: 0, final: false });
+        stepScene(scene, 4);
+        expect(scene.hits).toBe(1);
+
+        scene.measure(360, 300); // phone rotation — scenery regenerates
+        scene._last = null;
+        scene.frame(1000);
+        expect(scene.S.fishes.filter((f) => !f.caught).length).toBe(9);
+    });
+});
+
 test('pickThemeId always returns a registered theme', () => {
     for (let i = 0; i < 50; i++) {
         expect(THEMES[pickThemeId()]).toBeDefined();

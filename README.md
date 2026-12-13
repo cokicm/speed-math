@@ -10,7 +10,7 @@ Prijavite grešku: mita.cokic@gmail.com
 - **Klasična verzija** — originalna aplikacija: samo tekst povratne informacije,
   bez animacije i zvuka.
 - **Svemirska verzija 🚀** — proceduralna animacija odgovora. Svaki test
-  slučajno bira jednu od ČETIRI teme:
+  slučajno bira jednu od PET tema:
   - 🚀 **Svemirski napad** — brod/avion/zmaj bombarduje tvrđavu (pukotine na 3,
     kule padaju na 5/7/9, deseti pogodak = rušenje tvrđave)
   - 🛠️ **Gradimo raketu** — dron donosi delove rakete; tačan odgovor = deo se
@@ -19,6 +19,9 @@ Prijavite grešku: mita.cokic@gmail.com
     (duga!)
   - 🌱 **Baštovan** — oblak zaliva biljku koja raste; 10/10 = cvet procveta
     (dolazi leptir) — najlakša tema za najmlađe
+  - 🎣 **Ribolov** — 10 riba pliva u reci; tačan odgovor = riba zagrize udicu
+    i ribič je izvuče (kofa se puni, reka se prazni), netačan = riba ignoriše
+    mamac; 10/10 = puna kofa podignuta uvis
 
   Kod svih tema netačan odgovor = promašaj koji odražava grešku (prevelik
   odgovor preletava, premali pada pre tvrđave, veća greška = veći promašaj).
@@ -45,9 +48,9 @@ npm run test:watch # testovi u watch režimu
 
 - `src/MathTasks.jsx` — glavna logika: generisanje zadataka, ocenjivanje, timer,
   izbor verzije i teme (klasična/svemirska) i poruke finala po temi
-- `src/animationThemes.js` — četiri teme animacije (svemirski napad, gradnja
-  rakete, gašenje požara, baštovan) i zajednički motor (let, fizika, čestice,
-  aim-safety ograničenje visine)
+- `src/animationThemes.js` — pet tema animacije (svemirski napad, gradnja
+  rakete, gašenje požara, baštovan, ribolov) i zajednički motor (let, fizika,
+  čestice, aim-safety ograničenje visine)
 - `src/AnswerAnimation.jsx` — canvas domaćin animacije (DPR, resize, rAF petlja,
   prefers-reduced-motion)
 - `src/sound.js` — proceduralni zvuk (WebAudio): whoosh, zvižduk, eksplozija,

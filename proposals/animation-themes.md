@@ -50,7 +50,7 @@ this architecture, so porting a chosen theme into the app is mechanical.
 | "Not quite" | Tvrđava je preživela | Raketa nije spremna | Požar nije ugašen | Cvet nije procvetao |
 | Mood | destruction (current) | construction | rescue | growth — best for the youngest |
 
-### 🎣 Ribolov (10 riba u reci) — proposed addition (v2)
+### 🎣 Ribolov (10 riba u reci) — applied to the app (v2)
 
 The fishing theme inverts the shared skeleton: instead of an aerial drop,
 the payload is a **cast** — the same solved-parabola physics launched from a
@@ -74,10 +74,13 @@ cast accuracy.
   🎣"; imperfect tests end with "Ribe su i dalje u reci… 🐟"
 - **Sounds**: reuses existing ones — whoosh (cast), splash (landing),
   click (reel tug), success chime (finale); nothing new needed
-- **Integration notes**: the catch commits when the fish lands in the
+- **Integration notes**: applied to the app (`THEMES.fishing` in
+  `src/animationThemes.js`). The catch commits when the fish lands in the
   bucket (scene.hits advances at the end of the beat); the theme implements
-  its own beat actors (cast + reel) instead of the shared fly-by — the
-  createScene API already supports this; porting is mechanical
+  its own beat actors (cast + reel) instead of the shared fly-by, which the
+  createScene API supports directly. The rod tracks busy casts so exactly
+  one line is visible at any moment (no dangling line next to the cast
+  line). This demo page mirrors the applied theme.
 
 ## Integration sketch (when approved)
 

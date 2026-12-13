@@ -670,6 +670,242 @@ function makeButterfly(scene) {
 }
 
 // ====================================================================
+// Theme: fishing (10 fish in the river)
+// ====================================================================
+
+// The lake surface sits higher than the generic ground line — the fish
+// need room to swim. Ten fish live in the river; each correct answer hooks
+// one and the fisherman pulls it out (the bucket fills, the river empties);
+// on a miss the nearest fish turns away and ignores the bait.
+const fishingWaterY = (scene) => Math.round(scene.H * 0.62);
+const fishingRodTip = (scene) => ({ x: 130, y: fishingWaterY(scene) - 62 });
+const fishingBucketDeck = (scene) => ({ x: 52, rimY: fishingWaterY(scene) - 25 });
+const fishingBucketHeld = (scene) => ({ x: 90, rimY: fishingWaterY(scene) - 80 });
+
+// A cast: the hook flies from the rod tip to the target on a solved
+// parabola (the same physics as the fly-by, launched from a fixed point).
+// `miss` shifts the landing point along the cast direction: too big an
+// answer casts past the fish, too small falls short of it.
+function fishingCast(scene, o) {
+    // While a cast (and the follow-up reel) is in the air the rod is busy:
+    // no idle dangling line may be drawn next to the cast line.
+    scene.S.casts = (scene.S.casts || 0) + 1;
+    const rod = fishingRodTip(scene);
+    const T = 1.1;
+    // keep the landing point inside the visible water
+    const targetX = clamp(30, scene.W - 30, o.targetX + (o.miss || 0));
+    const vx = (targetX - rod.x) / T;
+    const vy = (o.targetY - rod.y) / T - 0.5 * GRAVITY * T;
+    playWhoosh();
+    const hook = { x: rod.x, y: rod.y, vx, vy, isDead: false };
+    hook.update = (dt) => {
+        hook.vy += GRAVITY * dt;
+        hook.x += hook.vx * dt;
+        hook.y += hook.vy * dt;
+        if (hook.y >= o.targetY) {
+            hook.isDead = true;
+            o.onImpact(hook.x, o.targetY);
+        }
+    };
+    hook.draw = () => {
+        const { ctx } = scene;
+        ctx.strokeStyle = 'rgba(38,50,56,0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(rod.x, rod.y);
+        ctx.quadraticCurveTo((rod.x + hook.x) / 2, (rod.y + hook.y) / 2 + 14, hook.x, hook.y);
+        ctx.stroke();
+        ctx.fillStyle = '#b0bec5';
+        ctx.beginPath(); ctx.arc(hook.x, hook.y, 3, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#b0bec5';
+        ctx.beginPath(); ctx.moveTo(hook.x, hook.y); ctx.lineTo(hook.x + 4, hook.y + 5); ctx.stroke();
+    };
+    scene.actors.push(hook);
+}
+
+function drawFishingBoat(scene) {
+    const { ctx } = scene;
+    const wy = fishingWaterY(scene);
+    const bx = 90;
+    // hull
+    ctx.fillStyle = '#8d5524';
+    ctx.beginPath();
+    ctx.moveTo(bx - 45, wy - 8); ctx.lineTo(bx + 45, wy - 8);
+    ctx.lineTo(bx + 32, wy + 7); ctx.lineTo(bx - 32, wy + 7);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#6d4c41';
+    ctx.fillRect(bx - 45, wy - 8, 90, 3);
+    // fisherman: head + hat + body
+    ctx.fillStyle = '#546e7a';
+    ctx.beginPath(); ctx.arc(bx - 6, wy - 26, 7, 0, TAU); ctx.fill();
+    ctx.fillRect(bx - 14, wy - 20, 18, 13);
+    ctx.fillStyle = '#ff7043';
+    ctx.beginPath(); ctx.ellipse(bx - 6, wy - 32, 10, 3, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(bx - 6, wy - 31, 5, Math.PI, 0); ctx.fill();
+    // rod
+    ctx.strokeStyle = '#6d4c41'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(bx - 2, wy - 26); ctx.lineTo(bx + 40, wy - 62); ctx.stroke();
+}
+
+function drawFishShape(ctx, x, y, t, struggle, scale, flip) {
+    const fast = struggle > 0;
+    const wig = Math.sin(t * (fast ? 26 : 8)) * (fast ? 0.45 : 0.15);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale * (flip ? -1 : 1), scale);
+    ctx.rotate(wig * 0.15);
+    // body (faces left by default)
+    ctx.fillStyle = '#ff8f00';
+    ctx.beginPath(); ctx.ellipse(0, 0, 22, 11, 0, 0, TAU); ctx.fill();
+    // tail
+    ctx.save();
+    ctx.translate(20, 0);
+    ctx.rotate(wig);
+    ctx.fillStyle = '#ff6f00';
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(13, -9); ctx.lineTo(13, 9); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    // top fin
+    ctx.fillStyle = '#ff6f00';
+    ctx.beginPath(); ctx.moveTo(-2, -9); ctx.lineTo(6, -16); ctx.lineTo(8, -8); ctx.closePath(); ctx.fill();
+    // scales hint
+    ctx.strokeStyle = 'rgba(255,224,178,0.7)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(-4, 0, 9, -0.9, 0.9); ctx.stroke();
+    ctx.beginPath(); ctx.arc(5, 0, 9, -0.9, 0.9); ctx.stroke();
+    // eye + mouth
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(-13, -3, 3, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#263238';
+    ctx.beginPath(); ctx.arc(-14, -3, 1.5, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#263238';
+    ctx.beginPath(); ctx.moveTo(-22, 2); ctx.lineTo(-18, 4); ctx.stroke();
+    ctx.restore();
+}
+
+// Ten fish, spread over the water; each wanders around its home spot.
+// `caught: i < scene.hits` keeps the river/bucket consistent when the
+// scenery is regenerated on a resize mid-test.
+function makeFishes(scene) {
+    const wy = fishingWaterY(scene);
+    return Array.from({ length: 10 }, (_, i) => ({
+        homeX: 170 + (i * Math.max(120, scene.W - 240)) / 9,
+        homeY: wy + 16 + (i % 3) * 13,
+        phase: rand(0, TAU),
+        amp: rand(14, 30),
+        speed: rand(0.5, 1.1),
+        caught: i < scene.hits,
+        inFlight: false, locked: false,
+        frozen: null, turnT: 0, turnFrom: 0, struggle: 0,
+    }));
+}
+
+function fishPosOf(scene, f) {
+    if (f.locked && f.frozen) return f.frozen;
+    const amp = f.turnT > 0 ? f.amp * 0.15 : f.amp; // holds still while ignoring bait
+    const time = scene.S.time;
+    return {
+        x: f.homeX + Math.sin(time * f.speed + f.phase) * amp,
+        y: f.homeY + Math.cos(time * f.speed * 0.7 + f.phase) * amp * 0.5,
+    };
+}
+
+function fishingAlive(scene) {
+    return scene.S.fishes.filter((f) => !f.caught && !f.inFlight);
+}
+
+// The fish bites, then the fisherman reels it out of the water along an
+// arc and it lands in the bucket. The catch commits when it lands.
+function reelInFishing(scene, target, event, x, y) {
+    const start = { x, y };
+    const end = { x: fishingBucketDeck(scene).x, y: fishingBucketDeck(scene).rimY - 2 };
+    const ctrl = { x: (x + end.x) / 2, y: Math.min(start.y, end.y) - 55 };
+    target.inFlight = true;
+    const a = { t: 0, isDead: false, pos: { x, y } };
+    a.update = (dt) => {
+        a.t += dt;
+        const u = Math.min(1, Math.max(0, (a.t - 0.25) / 0.7)); // 0.25s bite pause
+        const iu = 1 - u;
+        a.pos.x = iu * iu * start.x + 2 * iu * u * ctrl.x + u * u * end.x;
+        a.pos.y = iu * iu * start.y + 2 * iu * u * ctrl.y + u * u * end.y;
+        if (u > 0 && u < 0.45 && Math.random() < 0.5) {
+            scene.burst(a.pos.x, a.pos.y, ['#b3e5fc', '#e1f5fe'], 2, 60, true);
+        }
+        if (u >= 1) {
+            target.caught = true;
+            a.isDead = true;
+            scene.S.casts = Math.max(0, (scene.S.casts || 1) - 1); // rod free again
+            scene.burst(end.x, end.y + 6, ['#b3e5fc', '#4fc3f7'], 6, 60, true);
+            scene.commitHit(event);
+        }
+    };
+    a.draw = () => {
+        const { ctx } = scene;
+        const rod = fishingRodTip(scene);
+        ctx.strokeStyle = 'rgba(38,50,56,0.55)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(rod.x, rod.y);
+        ctx.lineTo(a.pos.x, a.pos.y);
+        ctx.stroke();
+        drawFishShape(ctx, a.pos.x, a.pos.y, scene.S.time, 1, 0.6, false);
+    };
+    scene.actors.push(a);
+}
+
+function drawBucketWithCatch(ctx, x, rimY, count, spread) {
+    // fish tails poking out of the bucket — one per caught fish
+    for (let i = 0; i < count; i++) {
+        let tx, ty;
+        if (spread) {
+            // held high: tails fan around the rim
+            const ang = Math.PI + (i / 9) * Math.PI;
+            tx = x + Math.cos(ang) * 10;
+            ty = rimY + Math.sin(ang) * 5 - 3;
+        } else {
+            tx = x - 7 + (i % 3) * 6 + (i > 5 ? 2 : 0);
+            ty = rimY - 2 - (i % 2) * 2;
+        }
+        ctx.fillStyle = i % 2 ? '#ff8f00' : '#ff6f00';
+        ctx.beginPath();
+        ctx.moveTo(tx, ty + 6);
+        ctx.lineTo(tx - 3.5, ty - 5);
+        ctx.lineTo(tx + 3.5, ty - 5);
+        ctx.closePath();
+        ctx.fill();
+    }
+    // bucket
+    ctx.fillStyle = '#90a4ae';
+    ctx.beginPath();
+    ctx.moveTo(x - 12, rimY); ctx.lineTo(x + 12, rimY);
+    ctx.lineTo(x + 9, rimY + 15); ctx.lineTo(x - 9, rimY + 15);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#607d8b'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x - 12, rimY); ctx.lineTo(x + 12, rimY); ctx.stroke();
+    ctx.beginPath(); ctx.arc(x, rimY - 2, 9, Math.PI, 0); ctx.stroke();
+}
+
+function drawDanglingFishingLine(scene, t) {
+    const { ctx } = scene;
+    const rod = fishingRodTip(scene);
+    const sw = Math.sin(t * 2) * 3;
+    ctx.strokeStyle = 'rgba(38,50,56,0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(rod.x, rod.y);
+    ctx.quadraticCurveTo(rod.x + 2, rod.y + 16, rod.x + sw, rod.y + 26);
+    ctx.stroke();
+    ctx.fillStyle = '#b0bec5';
+    ctx.beginPath(); ctx.arc(rod.x + sw, rod.y + 28, 2.5, 0, TAU); ctx.fill();
+}
+
+function drawFishingBobber(ctx, wy, b, t) {
+    const y = wy + Math.sin(t * 3 + b.x) * 1.5;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(b.x, y, 4, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#e53935';
+    ctx.beginPath(); ctx.arc(b.x, y - 1.5, 4, Math.PI, 0); ctx.fill();
+}
+
+// ====================================================================
 // Theme registry
 // ====================================================================
 
@@ -1175,6 +1411,202 @@ export const THEMES = {
                 },
                 draw() {},
             });
+        },
+    },
+
+    fishing: {
+        id: 'fishing',
+        label: '🎣 Ribolov',
+        goalMsg: 'Sve ribe su ulovljene! 🎣',
+        surviveMsg: 'Ribe su i dalje u reci… 🐟',
+
+        reset(scene) {
+            scene.S.bobbers = [];
+            scene.S.goalDone = false;
+            scene.S.lift = 0;
+            scene.S.time = 0;
+            scene.S.casts = 0;
+            scene.S.fishes = makeFishes(scene);
+        },
+
+        tick(scene, dt) {
+            scene.S.time += dt;
+            scene.S.fishes.forEach((f) => {
+                f.turnT = Math.max(0, f.turnT - dt);
+                f.struggle = Math.max(0, f.struggle - dt);
+            });
+        },
+
+        backdrop(scene, t) {
+            const { ctx, W, H } = scene;
+            const wy = fishingWaterY(scene);
+            const sky = ctx.createLinearGradient(0, 0, 0, wy);
+            sky.addColorStop(0, '#81d4fa');
+            sky.addColorStop(1, '#e1f5fe');
+            ctx.fillStyle = sky;
+            ctx.fillRect(0, 0, W, wy);
+            // sun
+            ctx.fillStyle = '#ffee58';
+            ctx.beginPath(); ctx.arc(W - 70, 50, 16, 0, TAU); ctx.fill();
+            ctx.strokeStyle = 'rgba(255,238,88,0.7)';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 8; i++) {
+                const a = t * 0.3 + (i * TAU) / 8;
+                ctx.beginPath();
+                ctx.moveTo(W - 70 + Math.cos(a) * 20, 50 + Math.sin(a) * 20);
+                ctx.lineTo(W - 70 + Math.cos(a) * 26, 50 + Math.sin(a) * 26);
+                ctx.stroke();
+            }
+            drawCloud(ctx, (t * 10) % (W + 80) - 40, 40, 0.8);
+            // distant hills
+            ctx.fillStyle = '#a5d6a7';
+            ctx.beginPath(); ctx.ellipse(W * 0.25, wy + 4, 90, 26, 0, Math.PI, 0); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(W * 0.8, wy + 4, 110, 20, 0, Math.PI, 0); ctx.fill();
+            // water
+            const water = ctx.createLinearGradient(0, wy, 0, H);
+            water.addColorStop(0, '#4fc3f7');
+            water.addColorStop(1, '#0277bd');
+            ctx.fillStyle = water;
+            ctx.fillRect(0, wy, W, H - wy);
+            ctx.strokeStyle = '#0288d1';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(0, wy); ctx.lineTo(W, wy); ctx.stroke();
+            // waves
+            ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+            ctx.lineWidth = 1;
+            for (let row = 0; row < 3; row++) {
+                ctx.beginPath();
+                for (let x = 0; x <= W; x += 12) {
+                    ctx.lineTo(x, wy + 16 + row * 16 + Math.sin(x * 0.05 + t * 1.5 + row * 2) * 2);
+                }
+                ctx.stroke();
+            }
+        },
+
+        drawState(scene, t) {
+            const { ctx } = scene;
+            const wy = fishingWaterY(scene);
+            drawFishingBoat(scene);
+            scene.S.bobbers.forEach((b) => drawFishingBobber(ctx, wy, b, t));
+            // the fish still in the river
+            fishingAlive(scene).forEach((f) => {
+                const p = fishPosOf(scene, f);
+                // while ignoring the bait, the fish faces away from it
+                const flip = f.turnT > 0 ? f.turnFrom < p.x : false;
+                drawFishShape(ctx, p.x, p.y, scene.S.time, f.struggle, 0.6, flip);
+            });
+            // bubbles
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            for (let i = 0; i < 3 && scene.S.fishes.length; i++) {
+                const phase = (t * 12 + i * 9) % 26;
+                ctx.globalAlpha = 1 - phase / 26;
+                const f = scene.S.fishes[i % scene.S.fishes.length];
+                const p = fishPosOf(scene, f);
+                ctx.beginPath();
+                ctx.arc(p.x + 24 + i * 7, p.y + 10 - phase, 1.5 + (i % 2), 0, TAU);
+                ctx.fill();
+            }
+            ctx.globalAlpha = 1;
+
+            if (scene.S.goalDone) {
+                // the triumphant hold-up: arm, full bucket, drips
+                const bp = fishingBucketHeld(scene);
+                const y = bp.rimY + Math.sin(t * 1.5) * 3;
+                ctx.strokeStyle = '#546e7a';
+                ctx.lineWidth = 5;
+                ctx.beginPath(); ctx.moveTo(84, wy - 24); ctx.lineTo(bp.x - 8, y + 18); ctx.stroke();
+                drawBucketWithCatch(ctx, bp.x, y, 10, true);
+                ctx.fillStyle = 'rgba(79,195,247,0.8)';
+                for (let i = 0; i < 3; i++) {
+                    const dy = ((t * 45 + i * 18) % 28);
+                    ctx.globalAlpha = 1 - dy / 28;
+                    ctx.beginPath(); ctx.arc(bp.x - 6 + i * 7, y + 16 + dy, 2, 0, TAU); ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+                if (!scene.S.casts) drawDanglingFishingLine(scene, t);
+                return;
+            }
+            // the bucket on the deck (rises during the finale hoist)
+            const lift = scene.S.lift;
+            const deck = fishingBucketDeck(scene);
+            const held = fishingBucketHeld(scene);
+            const bx = deck.x + (held.x - deck.x) * lift;
+            const rimY = deck.rimY + (held.rimY - deck.rimY) * lift;
+            drawBucketWithCatch(ctx, bx, rimY, Math.min(scene.hits, 10), lift > 0);
+            if (!scene.S.casts) drawDanglingFishingLine(scene, t);
+        },
+
+        playHit(scene, event) {
+            const alive = fishingAlive(scene);
+            if (alive.length === 0) return;
+            // pick a fish, freeze it while the cast is in the air
+            const target = alive[Math.floor(Math.random() * alive.length)];
+            target.locked = true;
+            target.frozen = fishPosOf(scene, target);
+            fishingCast(scene, {
+                targetX: target.frozen.x,
+                targetY: target.frozen.y,
+                onImpact: (x, y) => {
+                    // the fish bites...
+                    playSplash();
+                    playClick(); // the reel engages
+                    target.struggle = 1;
+                    scene.burst(x, y, ['#b3e5fc', '#e1f5fe', '#4fc3f7'], 12, 120, true);
+                    // ...then the fisherman pulls it out
+                    reelInFishing(scene, target, event, x, y);
+                },
+            });
+        },
+
+        playMiss(scene, event) {
+            const alive = fishingAlive(scene);
+            const ref = alive.length ? alive[Math.floor(Math.random() * alive.length)] : null;
+            const p = ref ? fishPosOf(scene, ref) : { x: scene.CX, y: fishingWaterY(scene) + 20 };
+            fishingCast(scene, {
+                targetX: p.x,
+                targetY: p.y,
+                miss: missFromDiff(event.diff),
+                onImpact: (x, y) => {
+                    scene.S.casts = Math.max(0, (scene.S.casts || 1) - 1); // rod free again
+                    playSplash();
+                    scene.burst(x, y, ['#b3e5fc', '#4fc3f7'], 12, 110, true);
+                    scene.S.bobbers.push({ x });
+                    // the nearest fish turns away — it ignores the bait
+                    const nearest = fishingAlive(scene).reduce((best, f) => {
+                        const fp = fishPosOf(scene, f);
+                        return !best || Math.abs(fp.x - x) < Math.abs(best.d) ? { f, d: fp.x - x } : best;
+                    }, null);
+                    if (nearest) {
+                        nearest.f.turnT = 1.6;
+                        nearest.f.turnFrom = x;
+                    }
+                },
+            });
+        },
+
+        playGoal(scene) {
+            playSuccess();
+            const a = { t: 0, isDead: false };
+            a.update = (dt) => {
+                a.t += dt;
+                if (a.t < 0.5) {
+                    scene.shake = Math.max(scene.shake, 2);
+                    if (Math.random() < 0.5) {
+                        scene.burst(52 + rand(-8, 8), fishingWaterY(scene) - 20, ['#e1f5fe', '#4fc3f7'], 4, 70, true);
+                    }
+                } else if (a.t < 1.3) {
+                    scene.S.lift = (a.t - 0.5) / 0.8;
+                    if (Math.random() < 0.4) {
+                        scene.burst(90 + rand(-10, 10), fishingWaterY(scene) - 60 - scene.S.lift * 15, ['#fff59d'], 2, 50, true);
+                    }
+                } else {
+                    scene.S.goalDone = true;
+                    scene.S.lift = 1;
+                    a.isDead = true;
+                }
+            };
+            a.draw = () => {};
+            scene.actors.push(a);
         },
     },
 };
